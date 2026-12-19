@@ -1,6 +1,6 @@
 # NyzNet Architecture
 
-NyzNet `1.0.0` is organized into two strictly decoupled layers written in pure Rust (`nyznet-core`), accompanied by the `nyznet-bench` CLI and benchmark harness.
+NyzNet `1.0.0` is organized into two strictly decoupled layers written in pure Rust (`nyznet-core`), accompanied by the `nyznet-bench` CLI, server, client, HTTP range downloader, and benchmark harness.
 
 ---
 
@@ -23,7 +23,7 @@ All packets remain strictly below the `1,280 B` WireGuard/Tailscale MTU to preve
 - **Socket Buffers (`SOCKET_BUF_BYTES`):** `4 MiB` send/receive buffers configured via `socket2`
 
 #### Packet Types
-- `PKT_START_REQ (1)` / `PKT_START_OK (2)` — Session negotiation and transfer mode (`MODE_NYZNET_PREDICT=1`, `MODE_NYZNET_RAW=2`, `MODE_NYZNET_ZIP_SOLID=3`, `MODE_NYZNET_SOLID=4`)
+- `PKT_START_REQ (1)` / `PKT_START_OK (2)` — Session negotiation and resolved transfer mode echoed in `flags`
 - `PKT_DATA_SHARD (3)` / `PKT_PARITY_SHARD (4)` — Systematic data and Cauchy RS parity shards
 - `PKT_SACK (5)` — Selective acknowledgments for targeted retransmission
 - `PKT_DONE (6)` / `PKT_DONE_ACK (7)` — Clean end-of-stream completion handshake
@@ -67,7 +67,7 @@ Sender and receiver maintain identical **deterministic pure-integer** state so x
 | `3` | `MODE_SELF_LZ` | 8,192-entry 4-way lazy LZ77 + zero-run opcodes |
 | `4` | `MODE_SIGNAL_PREDICT` | Order-1/2 linear predictor + ZigZag + optimal Rice coding (`k = 0..=10`, `SIG_ESC_Q = 10`) |
 | `5` | `MODE_LZ_HUFF` | LZ77 + length-limited (`<= 15`-bit) Canonical Huffman |
-| `6` | `MODE_CONTEXT_MIX` | 32-bit Witten-Neal-Cleary binary arithmetic coder *(kept inactive for future persistent-model research)* |
+| `6` | `MODE_CONTEXT_MIX` | 32-bit Witten-Neal-Cleary binary arithmetic coder *(kept inactive in favor of faster `MODE_LZ_SPLIT_HUFF`)* |
 | `7` | `MODE_SIGNAL_LAG` | Adaptive period/lag predictor (`L = 16..=256`) + Order-1/2 Rice |
 | `8` | `MODE_LZ_SPLIT_HUFF` | 16-way lazy LZ + 8-slot repeat-offset cache + varint lengths + 4 independent Canonical Huffman sub-streams (`tokens`, `literals`, `dist_codes`, `dist_extra_bits`) |
 | `9` | `MODE_SIGNAL_RESIDUAL_LZ` | Order-2 ZigZag residual -> byte-plane split (`[lo][hi]`) -> `MODE_LZ_SPLIT_HUFF` |
@@ -75,35 +75,46 @@ Sender and receiver maintain identical **deterministic pure-integer** state so x
 ### 2.2 Bit-Exact ZIP/DEFLATE Unwrapper (`zip_unwrap.rs`)
 
 - Parses the ZIP Central Directory (`PK\x05\x06` / `PK\x01\x02`), correctly handling entries with Data Descriptors (`gp_flag & 0x0008`).
-- Disassembles DEFLATE streams (Info-ZIP, zlib, WinRAR, 7-Zip) using pure-Rust `preflate-rs 0.7` into:
-  - Plaintext uncompressed bytes
-  - Compact CABAC reconstruction corrections
-- **Mandatory Verification:** Every candidate entry is verified (`verify_compression: true`, max `128 MiB` per entry, correction overhead capped at `50%` of original compressed size) before emitting `REC_PREFLATE`. Any non-matching or non-DEFLATE bytes pass through verbatim via `REC_LITERAL`.
-- **Solid Streaming Backend:** In `nyznet-zip` mode, the unwrapped stream is piped directly into a solid `zstd` encoder (`window_log` up to `28` / `256 MiB`) with zero temporary files on disk, and reconstructed bit-exacly on the receiver.
+- Disassembles DEFLATE streams (Info-ZIP, zlib, WinRAR, 7-Zip) using pure-Rust `preflate-rs 0.7` into plaintext + compact CABAC reconstruction corrections.
+- Verifies every candidate entry (`verify_compression: true`, max `128 MiB`, correction cap `50%`) before emitting `REC_PREFLATE`.
+- Pipes directly into a solid `zstd` encoder (`window_log = 28` / `256 MiB`) with zero temporary files on disk.
 
-### 2.3 Lossless Media Re-Prediction (`media_probe.rs`)
+### 2.3 Lossless Media Streaming (`media_probe.rs`)
 
-- **JPEG (`probe_jpeg_lepton`):** Losslessly re-encodes JPEGs via `lepton_jpeg 0.5` (`encode_lepton_verify`) and performs full decode equality check against the original byte buffer.
-- **PNG (`probe_png_preflate`):** Extracts concatenated `IDAT` chunks, strips the 2-byte zlib header and 4-byte Adler-32 trailer, unwraps raw DEFLATE via `preflate-rs 0.7`, compresses raw scanlines + CABAC corrections with `zstd`, and verifies exact byte-for-byte PNG reconstruction.
+- **JPEG (`probe_jpeg_lepton` / `decode_jpeg_lepton`):** Losslessly re-encodes JPEGs via `lepton_jpeg 0.5` (`encode_lepton_verify`) and frames `[u32 LE lep_len][lepton_bytes]` (with `0u32` raw fallback if expansion occurs).
+- **PNG (`encode_png_wire` / `decode_png_wire`):** Preserves every non-`IDAT` byte and original CRC verbatim using the `NPNG` wire format (`orig_len`, `idat_spans`, `non_idat_bytes`, `zlib_hdr`, `adler_trl`, `preflate-rs` corrections, and unwrapped raw scanlines), compressed with `zstd L12`.
+
+### 2.4 Dynamic Nyzro SDK Bridge (`nyzro_bridge.rs`)
+
+- Runtime FFI loader via `libloading` (`nyzro_sdk.dll` / `libnyzro_sdk.so` / `libnyzro_sdk.dylib`).
+- Search order: `NYZRO_SDK_PATH`, executable directory, monorepo sibling `target/release/`, OS library path.
+- Streams `4 MiB` chunks framed as `[u32 LE comp_len][comp_bytes]` terminated by `0u32`.
+
+### 2.5 Client-Side HTTP/1.1 Range Downloader (`http_pull.rs`)
+
+- Probes origin with `HEAD` for `Content-Length` and `Accept-Ranges: bytes`.
+- Spawns worker threads pulling `(start, end)` byte ranges from a synchronized work-stealing queue (`Mutex<VecDeque>`), retrying transient chunk failures up to 2 times, writing directly to exact file offsets.
+- Falls back cleanly to single-connection `GET` when ranges are unsupported, and verifies full `SHA-256`.
+
+### 2.6 Offline Commercial Licensing (`license.rs`)
+
+- Verifies `NYZLIC-1.<payload_b64url>.<sig_b64url>` tokens strictly offline against embedded Ed25519 public keys (`PRODUCTION_PUBLIC_KEY` and `BACKUP_PUBLIC_KEY`, identical to Nyzro).
+- Checks `REVOKED_LICENSE_IDS`, `expires_at` (UTC date), and `updates_until` (against compile-time `NYZNET_BUILD_DATE`).
+- Exposes JSON status via `nyznet-bench license [--key <token>]` (or `NYZNET_LICENSE_KEY`).
 
 ---
 
 ## 3. Transport Modes (`nyznet-bench`)
 
-| CLI `--mode` | Wire Mode | Layer 2 Pipeline | Best Suited For |
+| CLI `--mode` | Wire Mode | Layer 2 Pipeline | Auto-Router Trigger |
 |---|---|---|---|
-| `tcp` | TCP Baseline | None | 1:1 comparison baseline |
-| `nyznet` | `MODE_NYZNET_PREDICT (1)` | `SyncedPredictor` (16 MiB ring, Modes `0..9`) | General files, 16-bit waveforms, mixed streams |
-| `nyznet-raw` | `MODE_NYZNET_RAW (2)` | None (Layer 1 only) | Encrypted/random data, isolating Layer 1 performance |
-| `nyznet-zip` | `MODE_NYZNET_ZIP_SOLID (3)` | `preflate-rs` + solid `zstd` | `.zip` archives with valid Central Directory |
-| `nyznet-solid` | `MODE_NYZNET_SOLID (4)` | Solid `zstd` sliding window | Uncompressed text, JSON, logs, binary deltas |
-
----
-
-## 4. End-to-End Integrity Handling
-
-- Trailing zero-padding in the final UDP shard of a stream is handled cleanly:
-  - `FrameStreamDecoder` treats `wire_len == 0` as end-of-stream padding.
-  - `zstd::stream::read::Decoder` uses `.single_frame()` so trailing zeros never trigger frame-descriptor errors.
-- Client receive loop pushes shards into an unbounded `mpsc::channel()` so heavy `preflate-rs` reconstruction never blocks `PKT_SACK` generation.
-- Every transfer compares the full reconstructed `SHA-256` digest against the server's digest (`sha256_ok=true`).
+| `auto` | `0` *(resolved)* | Negotiates optimal concrete mode + TCP fallback | Default |
+| `tcp` | TCP Baseline | None | Explicit or fallback |
+| `nyznet` | `1` | `SyncedPredictor` (16 MiB ring, Modes `0..9`) | Smooth 16-bit waveforms |
+| `nyznet-raw` | `2` | None (Layer 1 only) | High entropy on unthrottled links |
+| `nyznet-zip` | `3` | `preflate-rs` + solid `zstd` (`L12`, `wlog=28`) | Valid ZIP (magic + EOCD) |
+| `nyznet-solid` | `4` | Solid `zstd` (`L9`, `wlog=26`) | General compressible data |
+| `nyznet-jpeg` | `5` | `lepton_jpeg` lossless stream | JPEG (`<= 64 MiB`) |
+| `nyznet-png` | `6` | `NPNG` + `preflate-rs` + solid `zstd` (`L12`) | PNG (`<= 64 MiB`) |
+| `nyznet-nyzro` | `7` | Dynamic `nyzro_sdk` `4 MiB` chunk stream | Explicit |
+| *(auto-only)* | `8` (`tcp-bypass`) | Hybrid 1:1 TCP passthrough | High entropy + `--max-mbps > 0` |
