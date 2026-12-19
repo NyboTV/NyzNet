@@ -1,0 +1,107 @@
+# NyzNet Verified Benchmarks (`v1.0.0`)
+
+## Test Environment
+
+- **Server:** Linux (`VM 201`, `100.110.92.76:19400`), Rust release build (`opt-level = 3`, `lto = "thin"`, `codegen-units = 1`).
+- **Client:** Windows PC (`x86_64`), direct Tailscale WireGuard link (`145.224.75.249:38605`, MTU `1,280 B`, no DERP relay).
+- **Measured Line Characteristics:** ~`0.29%` real packet loss and reordering on the unthrottled link (verified via `ss -tinp` on Linux; triggers TCP Cubic `ssthresh=21` collapse to `8.3–14.3 Mbit/s`).
+- **Integrity Requirement:** Every single benchmark row listed below passed full end-to-end `SHA-256` verification (`sha256_ok=true`, 0 bit errors).
+- **Rate Limiting:** For `10.0 Mbit/s` capped runs (`--max-mbps 10`), the server applies an identical wire-budget limiter counting payload, headers, parity shards, and retransmissions.
+
+---
+
+## 1. Hard `10.0 Mbit/s` Wire Cap (Identical Wire Budget)
+
+### Latest Results (`v1.0.0` / research iteration `v1.7`)
+
+| Dataset | Original Size | TCP Baseline | NyzNet Mode | NyzNet Time | Wire Sent | Effective Rate | Wire Rate | Savings | Speedup vs. TCP |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| `01_uncompressed_text_100m.bin` | `100 MiB` | `~83.91 s` | `nyznet-solid` (`zstd L9`, `64 MiB`) | **`5.43 s`** | `6.62 MB` (`0 retx`) | **`154.56 Mbit/s`** | `9.87 Mbit/s` | **`15.85x`** | **`15.45x`** |
+| `04_delta_binary_100m.bin` | `100 MiB` | `~83.91 s` | `nyznet-solid` | **`20.21 s`** | `24.54 MB` (`64 retx`) | **`41.51 Mbit/s`** | — | **`4.27x`** | **`4.15x`** |
+| `05_raw_signal_100m.bin` (16-bit) | `100 MiB` | `~83.91 s` | `nyznet` (`MODE_SIGNAL_RESIDUAL_LZ`) | **`27.86 s`** | `33.26 MB` (`sig_lz=1600`) | **`30.11 Mbit/s`** | — | **`3.15x`** | **`3.01x`** |
+| `Skylan.zip` (real, 13,814 files) | `247.14 MiB` | `208.81 s` (`9.93 Mbit/s`) | `nyznet-zip` (`preflate-rs` + `zstd L12 / 256 MiB`) | **`157.07 s`** | `180.72 MiB` (`361 retx`) | **`13.20 Mbit/s`** | `9.98 Mbit/s` | **`1.37x` (`-26.9%`)** | **`1.33x` (`-51.74 s`)** |
+| `02_compressed_real_100m.zip` *(truncated prefix, no CD)* | `100 MiB` | **`83.91 s`** (`10.00 Mbit/s`) | `nyznet` (auto-bypass) | `86.27 s` | `100 MiB` + UDP (`118 retx`) | `9.72 Mbit/s` | `9.72 Mbit/s` | `1.00x` | `0.97x` (`+2.35 s`) |
+
+### Prediction Progression on `10.0 Mbit/s` Cap (`100 MiB` Suite)
+
+| Milestone | `01_uncompressed_text` | `04_delta_binary` | `05_raw_signal` (16-bit) | `02_compressed_real` (trunc. ZIP) |
+|---|---:|---:|---:|---:|
+| Prototype `v1` (24B hdr, 1-slot LZ) | `23.13 s` (`3.81x`) | `20.60 s` (`4.26x`) | `88.31 s` (`1.00x`) | `87.44 s` (`292 retx`) |
+| `v1.1` (14B hdr, µs pacing) | — | — | — | `86.17 s` (`183 retx`) |
+| `v1.2` (`MODE_SIGNAL_PREDICT`, `MODE_LZ_HUFF`) | `16.94 s` (`5.15x`) | `20.50 s` (`4.26x`) | `36.28 s` (`2.39x`) | `85.98 s` (`182 retx`) |
+| `v1.3` (4-way lazy LZ, `SIG_ESC_Q=10`) | `16.30 s` (`5.39x`) | `20.29 s` (`4.26x`) | `33.37 s` (`2.58x`) | `86.27 s` (`118 retx`) |
+| `v1.5a` (`MODE_LZ_SPLIT_HUFF`) | `10.71 s` (`8.09x`) | `20.28 s` (`4.26x`) | `33.36 s` (`2.58x`) | — |
+| **`v1.7` / `1.0.0`** (`nyznet-solid` / `MODE_SIGNAL_RESIDUAL_LZ`) | **`5.43 s` (`15.85x`)** | **`20.21 s` (`4.27x`)** | **`27.86 s` (`3.15x`)** | — |
+
+### Real ZIP Progression (`Skylan.zip`, `247.14 MiB`, `10.0 Mbit/s` Cap)
+
+- **`preflate-rs` Disassembly Analysis:** `11,419 / 11,667` DEFLATE entries (`97.9%`) matched bit-exacly (`663.65 MiB` uncompressed raw payload recovered; total CABAC correction stream only `2.99 MiB` / `1.44%`; `sha256_ok=true`).
+- **TCP Baseline:** `208.81 s` (`9.93 Mbit/s`, `247.14 MiB`).
+- **NyzNet `v1.6` (`preflate-rs` + `zstd L6 / 128 MiB`):** `167.82 s` (`12.35 Mbit/s` eff, `189.16 MiB`, `1.31x`, `-23.5%`, `55` FEC recovered).
+- **NyzNet `v1.7` / `1.0.0` (`preflate-rs` + `zstd L12 / 256 MiB`):** **`157.07 s` (`13.20 Mbit/s` eff, `180.72 MiB` / `-66.42 MiB` / `-26.9%`, `1.37x`, `361` retx, `51.74 s` faster than TCP)**.
+
+---
+
+## 2. Unthrottled Real Line (Direct Tailscale)
+
+### `100 MiB` Suite
+
+| Dataset | Best Measured Time | Effective Rate | Wire Rate / Notes |
+|---|---:|---:|---|
+| `01_uncompressed_text_100m.bin` | **`1.62 s`** (`v1.3`) | **`516.85 Mbit/s`** | `v1.5a`: `1.80 s` (`466.59 Mbit/s`, `0 retx`, `0 fec`) |
+| `04_delta_binary_100m.bin` | **`1.33 s`** (`v1.5a`) | **`631.20 Mbit/s`** | `149.77 Mbit/s` wire, `4 retx` |
+| `05_raw_signal_100m.bin` | **`2.26 s`** (`v1.5a`) | **`371.04 Mbit/s`** | `149.90 Mbit/s` wire, `475 retx` |
+| `02_compressed_real_100m.zip` | **`6.60 s`** (`v1.3`) | **`127.09 Mbit/s`** | `151.08 Mbit/s` wire |
+| `03_encrypted_random_100m.bin` | **`6.85 s`** (`v1`) | **`122.51 Mbit/s`** | Aggressive vs. `v1.2`: `12.95 s` (`64.76 Mbit/s`, `152 retx`) |
+
+### Real Archive, Incompressible Baseline, FEC Recovery & `2 GiB` Stress Tests
+
+| Test | Size | TCP Cubic | NyzNet | Result |
+|---|---:|---:|---:|---|
+| `Skylan.zip` (real archive) | `247.14 MiB` | `145.43 s` (`14.26 Mbit/s`) | **`16.71 s` (`124.07 Mbit/s`)** | **`8.7x` faster** |
+| `encrypted_random` (incompressible) | `128 MiB` | `129.79 s` (`8.27 Mbit/s`) | **`9.60 s` (`111.87 Mbit/s`)** | **`13.5x` faster** |
+| `update_delta` + `2.5%` simulated extra loss | `128 MiB` | — | **`2.85 s` (`376.45 Mbit/s`)** | `2.60 s` baseline; **`675` shards recovered via Cauchy RS FEC** |
+| `telemetry_structured_2gb.bin` | `2.0 GiB` | — | **`75.18 s` (`228.51 Mbit/s`)** | `3.87x` savings, `sha256_ok=true` |
+| `update_delta_2gb.bin` | `2.0 GiB` | — | **`41.40 s` (`414.99 Mbit/s`)** | `4.91x` savings, `sha256_ok=true` |
+| `encrypted_random_2gb.bin` | `2.0 GiB` | — | **`161.73 s` (`106.22 Mbit/s`)** | `1.00x` auto-bypass, `sha256_ok=true` |
+
+---
+
+## 3. Lossless Media Verification (`probe-media`)
+
+All files verified bit-for-bit identical after full encode/decode roundtrip (`sha256_ok=true`).
+
+| File | Codec | Original | Re-Predicted | Savings | Ratio | Elapsed |
+|---|---|---:|---:|---:|---:|---:|
+| `vwakeup.jpg` | `lepton_jpeg 0.5.9` | `3.75 MB` | **`3.14 MB`** | **`-16.29%`** | **`1.195x`** | `0.20 s` |
+| `spearfishing6.jpg` | `lepton_jpeg 0.5.9` | `2.36 MB` | **`2.01 MB`** | **`-14.80%`** | **`1.174x`** | `0.10 s` |
+| `deck_face.png` | `preflate-rs 0.7` + `zstd L12` | `14.75 MB` | **`13.13 MB`** | **`-10.97%`** | **`1.123x`** | `2.84 s` |
+
+---
+
+## 4. Negative Results & Discarded Experiments
+
+- **Cold-start per-frame `MODE_CONTEXT_MIX` (`v1.4`):** A Witten-Neal-Cleary Order-4-bit binary arithmetic coder initialized fresh per `64 KiB` frame never beat `MODE_LZ_HUFF` (`cm=0`) and added `+5.54 s` CPU overhead on unthrottled `100 MiB` text (`7.16 s` vs `1.62 s`). Speculative invocation was disabled (`#[allow(dead_code)]`); future work requires a persistent cross-frame mixer or entropy coding directly over LZ tokens.
+- **Naive `redeflate == orig` ZIP unwrapping (`v1.5a`):** Standard `zlib-rs` matched `7,197 / 11,667` small entries (`61.7%`) but diverged on large Linux-compressed binaries (e.g. `typescript.js` at byte `10,003`), yielding only `1.0%` savings. Replaced with `preflate-rs`, raising coverage to `97.9%` (`11,419 / 11,667`) and live savings to **`26.9%`**.
+
+---
+
+## 5. Reproduction Commands
+
+```sh
+# 1. Build and run unit tests
+cargo test --release
+cargo build --release
+
+# 2. Generate 100 MiB benchmark suite (plus optional real ZIP)
+./target/release/nyznet-bench gen-suite --dir /var/tmp/nyznet-suite --size-mb 100 --zip-source /path/to/Skylan.zip
+
+# 3. Start server with 10 Mbit/s wire cap
+./target/release/nyznet-bench server --bind 0.0.0.0:19400 --data-dir /var/tmp/nyznet-suite --max-mbps 10
+
+# 4. Run client comparisons
+./target/release/nyznet-bench client --server <server-ip>:19400 --file 01_uncompressed_text_100m.bin --mode tcp
+./target/release/nyznet-bench client --server <server-ip>:19400 --file 01_uncompressed_text_100m.bin --mode nyznet-solid
+./target/release/nyznet-bench client --server <server-ip>:19400 --file 05_raw_signal_100m.bin --mode nyznet
+./target/release/nyznet-bench client --server <server-ip>:19400 --file Skylan.zip --mode nyznet-zip
+```
