@@ -104,4 +104,45 @@ cargo build --release
 ./target/release/nyznet-bench client --server <server-ip>:19400 --file 01_uncompressed_text_100m.bin --mode nyznet-solid
 ./target/release/nyznet-bench client --server <server-ip>:19400 --file 05_raw_signal_100m.bin --mode nyznet
 ./target/release/nyznet-bench client --server <server-ip>:19400 --file Skylan.zip --mode nyznet-zip
+./target/release/nyznet-bench self-bench --size-kb 256
 ```
+
+---
+
+## 6. Ecosystem Fine-Tuning Benchmarks (`self-bench`, Live CT 107 & 32-Client Stress)
+
+### Built-in `nyznet-bench self-bench --size-kb 256` (`sha256_ok=true` on all rows)
+
+| Class | Original | Wire | Ratio | Codec | Pack | Unpack |
+|---|---:|---:|---:|---:|---:|---:|
+| `logs_text` | `262,144 B` | `24,880 B` | **`10.54x`** | `1` (`PREDICT`) | `22.2 MB/s` | `104.2 MB/s` |
+| `zip_deflated` | `35,386 B` | `25,160 B` | **`1.41x`** | `2` (`ZIP_PREDICT`) | `1.4 MB/s` | `8.6 MB/s` |
+| `png_rgb` | `51,138 B` | `49,457 B` | **`1.03x`** | `3` (`PNG_PREDICT`) | `20.4 MB/s` | `36.3 MB/s` |
+| `xor_16b_enc` | `262,144 B` | `40,985 B` | **`6.40x`** | `4` (`CRYPTO_BLIND`) | `4.7 MB/s` | `140.6 MB/s` |
+| `roll_add_32b` | `262,144 B` | `40,127 B` | **`6.53x`** | `4` (`CRYPTO_BLIND`) | `4.9 MB/s` | `142.4 MB/s` |
+| `ecb_16b_enc` | `262,144 B` | `1,191 B` | **`220.10x`** | `1` (`PREDICT`) | `137.6 MB/s` | `322.1 MB/s` |
+| `sparse_pak` | `262,144 B` | `197,568 B` | **`1.33x`** | `1` (`PREDICT`) | `4.3 MB/s` | `268.0 MB/s` |
+| `csprng_ctrl` | `262,144 B` | `262,192 B` | **`1.00x`** | `0` (`RAW` ctrl) | `12.1 MB/s` | `804.9 MB/s` |
+| `nzs1_stream` | `524,288 B` | `67,886 B` | **`7.72x`** | `NZS1` (64 KiB chunks) | — | — |
+
+### Live CT 107 (`100.68.128.114`, DERP `fra`) E2E & Multi-Chunk Comparison
+- `/logs.json` (`300,000 B`): **`10,807 B` (`27.76x`)**, `X-NyzNet-Cache: MISS -> HIT`, `170.2 ms`, `sha256_ok=true`
+- `/pack.zip` (`21,188 B`): `decoded=nzp1`, `184.3 ms`, `sha256_ok=true`
+- `/xor_enc.bin` (`160,000 B`): `decoded=nzp1` (`CODEC_CRYPTO_BLIND`), `226.1 ms`, `sha256_ok=true`
+- `/csprng.bin` (`262,144 B`): `raw` passthrough (0 bloat), `363.8 ms`, `sha256_ok=true`
+- `/big8m.bin` (`8 MiB`, standard HTTP origin via `nyznet-agent`): `MultiChunk=4x`, `3.847 s` (`17.45 Mbps`), `sha256_ok=true`
+- **`nyznet-bench http-pull --compare` (`8 MiB`):** `1x` `5.740 s (11.69 Mbps)` vs. **`4x` keep-alive `4.952 s (13.55 Mbps, 1.16x speedup)`**, `sha256_ok=true`
+- **32-Client Concurrent Stress Test (local `nyznet-edge` + `nyznet-agent`):** `32/32` OK in `2.292 s` (`0` errors, `13` cache hits, `8` CryptoBlind packs, zero-413 streaming passthrough on `5 MiB` file > `--max-pack-mb 4`, `1,643,656 B` saved, `sha256_ok=true`).
+
+### Cycles 6–8: Full `Skylan.zip`, Exhaustive FEC Proof, L2-Cache `predictor.rs`, Pure WASM Suite & Parallel `NZS1`
+- **Exhaustive Cauchy RS FEC Proof (`fec.rs`):** All **`1,820 / 1,820`** possible 4-shard erasures (`K=16, P=4`) recovered bit-exact in `0.07 s`.
+- **Full `Skylan.zip` Read-Only `probe-zip --verify 1` (`247.14 MiB`, `13,814` files):** `11,419 / 11,667` DEFLATE streams unwrapped (`663.65 MiB` raw, `2.99 MiB` / `1.44%` corrections), **`247.14 MiB -> 189.16 MiB` (`1.307x`, `57.98 MiB` saved)**, `rebuilt_len=259,146,557`, **`sha256_ok=true`**, `0` panics.
+- **`predictor.rs` L2-Cache & Memory Win (`u16` `split_htab` + lazy `cm_t1/2/4`):** `logs_text` unpack `104.2 -> 145.2 MB/s (+39%)`, `png_rgb` unpack `36.3 -> 64.2 MB/s (+77%)`, `sparse_pak` unpack `268.0 -> 393.9 MB/s (+47%)`, `csprng_ctrl` unpack `804.9 -> 956.4 MB/s (+19%)`, `-512 KiB` RAM per `SyncedPredictor`.
+- **Pure WebAssembly Suite (`node sdk/node/bench_wasm.mjs`, `128 KiB`):** `logs_text` `10.45x`, `xor_16b` **`12.03x` (`codec=4`)**, `roll_add_32` **`11.29x` (`codec=4`)**, `feedback_xor` **`7.88x` (`codec=4`)**, `ecb_16b` **`211.75x`**, `sparse_pak` `1.33x`, `fine_rep16` `1.29x`, `csprng_ctrl` `1.00x` (`codec=0`), `nzs1_stream` **`11.06x`**, corrupt guards OK, `sha256_ok=true` on all rows.
+- **Parallel Multi-Core `NZS1` (`32.8 MiB` mixed text + XOR):** `1T` pack `158.27 MB/s` -> **`4T` pack `269.15 MB/s`**, `1T` unpack `318.89 MB/s` -> **`4T` unpack `709.48 MB/s` (`2.22x` speedup)**, identical `64,437 B` (`509.54x`), `sha256_ok=true`.
+- **Fail-Open Crash Verification (`nyznet-agent`):** Abrupt kill after `--status` and `If-None-Match` (`304 Not Modified`) + `X-NyzNet-Codec=predict` passed with `0` interruption.
+
+### Cycle 10: `lz_compress` `u16` L2-Cache Speedup & Zero-Install Web SDK (`sdk/web/`)
+- **Native `self-bench` speedup (`lz_compress` `u16` + `96 B` early exit):** `logs_text` pack `21.6 -> 35.7 MB/s (+65%)`, unpack `145.2 -> 195.8 MB/s`; `ecb_16b_enc` pack `117.7 -> 168.5 MB/s (+43%)`, unpack `275.2 -> 443.2 MB/s (+61%)`; `csprng_ctrl` unpack **`1,494.3 MB/s`**.
+- **Pure WASM (`bench_wasm.mjs`):** `sparse_pak` unpack `19.0 -> 79.5 MB/s (4.2x)`, `fine_rep16` unpack `23.2 -> 56.1 MB/s (2.4x)`, `csprng_ctrl` unpack **`269.3 MB/s`**, `sha256_ok=true`.
+- **Zero-Install Browser Web SDK (`node sdk/web/test_web_sdk.mjs`):** `logs.json` `761.90x` (`nzp1/predict`), `xor.bin` `20.86x` (`nzp1/cryptoblind`), `stream.nzs1` `21.53x` (`nzs1`), `big4m_range` `multi-channel 4x`, `big4m_noranges` silent `1x` fallback — `sha256_ok=true` on all 5 rows (`WEB_SDK_ALL_OK`).

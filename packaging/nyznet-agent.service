@@ -1,0 +1,12 @@
+[Unit]
+Description=NyzNet Fail-Open Background Agent (user service)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/nyznet-agent --proxy-bind 127.0.0.1:19402 --pac-bind 127.0.0.1:19403 --api-bind 127.0.0.1:19401 --chunk-conns 4
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

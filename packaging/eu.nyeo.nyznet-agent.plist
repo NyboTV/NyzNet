@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>eu.nyeo.nyznet-agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/nyznet-agent</string>
+    <string>--proxy-bind</string>
+    <string>127.0.0.1:19402</string>
+    <string>--pac-bind</string>
+    <string>127.0.0.1:19403</string>
+    <string>--api-bind</string>
+    <string>127.0.0.1:19401</string>
+    <string>--chunk-conns</string>
+    <string>4</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+</dict>
+</plist>

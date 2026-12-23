@@ -1,0 +1,17 @@
+[Unit]
+Description=NyzNet Edge Sidecar Reverse Proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/nyznet-edge --listen 0.0.0.0:8080 --upstream http://127.0.0.1:9000 --policy both --max-pack-mb 128
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

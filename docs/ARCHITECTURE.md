@@ -117,4 +117,19 @@ Sender and receiver maintain identical **deterministic pure-integer** state so x
 | `nyznet-jpeg` | `5` | `lepton_jpeg` lossless stream | JPEG (`<= 64 MiB`) |
 | `nyznet-png` | `6` | `NPNG` + `preflate-rs` + solid `zstd` (`L12`) | PNG (`<= 64 MiB`) |
 | `nyznet-nyzro` | `7` | Dynamic `nyzro_sdk` `4 MiB` chunk stream | Explicit |
-| *(auto-only)* | `8` (`tcp-bypass`) | Hybrid 1:1 TCP passthrough | High entropy + `--max-mbps > 0` |
+- **Mode `nyznet-nyzro` / `7`:** Dynamic `nyzro_sdk` `4 MiB` chunk stream.
+- **Auto-only `tcp-bypass` / `8`:** Hybrid 1:1 TCP passthrough on high-entropy rate-capped links.
+
+---
+
+## 4. Website, Browser & Agent Ecosystem (`NZP1` / `NZS1` / `CryptoBlind`)
+
+### 4.1 Canonical `NZP1` & Streaming `NZS1` Envelopes (`envelope.rs`)
+- **`NZP1` (48-byte header):** `b"NZP1"`, `codec` (`0=RAW`, `1=PREDICT`, `2=ZIP_PREDICT`, `3=PNG_PREDICT`, `4=CRYPTO_BLIND`), `orig_len`, full `SHA-256`, and payload. Identical across Native and WebAssembly.
+- **`NZS1` (streaming multi-chunk):** `b"NZS1"` + `chunk_size` (`u32 LE`, default `4 MiB`) + sequence of `[u32 LE wire_len][NZP1 frame]` terminated by `0u32`. Constant `O(chunk_size)` RAM for multi-GB files.
+- **Key-Blind `CryptoBlind` (`crypto_blind.rs`, `NCB1` Modes `1..=7`):** 100% pure Safe Rust (no `zstd`, no `unsafe`, WASM-safe). Automatically evaluated under `CODEC_AUTO` when `sample_entropy >= 5.5 bit/byte` (0 ms cost on plain text) using a two-family pre-scorer (periodic `1/2/5` vs. structural `3/4` choosing the smallest fundamental keystream period) plus sparse Modes `6`/`7`. All `preflate-rs` calls in `zip_unwrap.rs` and `media_probe.rs` are wrapped in `std::panic::catch_unwind`.
+
+### 4.2 Reverse Proxy Sidecar (`nyznet-edge`) & Background Agent (`nyznet-agent`)
+- **`nyznet-edge`:** Shared `ureq::Agent` keep-alive pool, bounded ETag/SHA-256 LRU packed-response cache (`--cache-mb 64`, `X-NyzNet-Cache: HIT|MISS`), full `HEAD` + `Range`/`206 Partial Content` forwarding, transparent streaming passthrough above `--max-pack-mb` (zero `413` errors), `--cors-origin`, `--min-pack-bytes`, and `/_nyznet/status` telemetry.
+- **`nyznet-agent`:** Zero-GUI user-space proxy serving `proxy.pac` (`PROXY 127.0.0.1:19402; DIRECT`, optional `--bypass-hosts`) for instant crash-safe fail-open. Includes optional non-forced Multi-Chunk HTTP Range work-stealing with per-worker keep-alive (`http_pull_bytes`), `NZP1` + `NZS1` decoding, live `POST /config`, `--self-test`, and `udp_upgrade_hints_seen`.
+- **`browser-extension/` (MV3):** Chrome/Edge/Brave Offscreen Blob document (`offscreen.html`/`offscreen.js`) + native Firefox `URL.createObjectURL` for large downloads, optional non-forced Multi-Channel toggle, dynamic `declarativeNetRequest` header rules for known NyzNet origins, and Reset Stats control.

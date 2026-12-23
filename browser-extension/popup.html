@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NyzNet Accelerator</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand">
+      <img src="icons/icon-48.png" width="20" height="20" alt="NyzNet" />
+      <span>NyzNet Accelerator</span>
+    </div>
+    <span id="modeBadge" class="badge wasm">WASM Ready</span>
+  </header>
+
+  <section class="card stats-grid">
+    <div>
+      <div class="stat-val" id="savedVal">0 B</div>
+      <div class="stat-lbl">Saved</div>
+    </div>
+    <div>
+      <div class="stat-val" id="ratioVal">1.00x</div>
+      <div class="stat-lbl">Last Ratio</div>
+    </div>
+    <div>
+      <div class="stat-val" id="countVal">0</div>
+      <div class="stat-lbl">Transfers</div>
+    </div>
+  </section>
+
+  <section class="card toggle-row">
+    <div>
+      <div class="toggle-title">Multi-Channel Download</div>
+      <div class="toggle-sub">Optional parallel fetch when supported</div>
+    </div>
+    <input id="multiChunkToggle" type="checkbox" checked aria-label="Multi-Channel Download" />
+  </section>
+
+  <section class="card">
+    <label for="urlInput" class="lbl">Download URL (auto-detects NyzNet sites)</label>
+    <input id="urlInput" type="url" placeholder="http://host:8080/file.zip" />
+    <button id="downloadBtn" type="button">Download with NyzNet</button>
+    <p id="msg" class="msg"></p>
+  </section>
+
+  <footer class="foot">
+    Right-click any link → <strong>Download with NyzNet</strong>
+    <button id="resetStatsBtn" type="button" class="link-btn">Reset stats</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
