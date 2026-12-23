@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "NyzNet Accelerator",
+  "version": "1.0.0",
+  "description": "Automatic NyzNet acceleration for supported websites using built-in WebAssembly and optional Fail-Open Agent.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "nyznet-ext@nyeo.eu",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "storage",
+    "notifications",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:19401/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "NyzNet Accelerator",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NyzNet Web SDK Demo</title>
+</head>
+<body>
+  <h1>NyzNet Zero-Install Web Download</h1>
+  <p>Works in every modern browser without installing an extension or app.</p>
+  <input id="url" type="url" placeholder="https://your-host.example/file.zip" size="48" />
+  <button id="go" type="button">Download</button>
+  <pre id="out"></pre>
+  <script type="module">
+    import { createNyzNetWeb } from "./nyznet-web.js";
+    const client = await createNyzNetWeb({ multiChunk: true, multiChunkConns: 4 });
+    const out = document.getElementById("out");
+    document.getElementById("go").addEventListener("click", async () => {
+      const url = document.getElementById("url").value.trim();
+      const name = url.split("?")[0].split("/").pop() || "download.bin";
+      out.textContent = "Downloading...";
+      try {
+        const res = await client.downloadFile(url, name, {
+          onProgress: (p) => { out.textContent = `${p.mode}: ${p.loaded} / ${p.total} B`; },
+        });
+        out.textContent = `Done: ${res.mode} (${res.codec}), ${res.ratio.toFixed(2)}x, ${res.wireBytes} -> ${res.origBytes} B`;
+      } catch (err) {
+        out.textContent = `Error: ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>
