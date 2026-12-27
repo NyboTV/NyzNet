@@ -2,7 +2,7 @@
 
 **Embeddable predictive transport & acceleration ecosystem for websites, filehosters, launchers, browsers, and end-users — in pure Rust + WebAssembly.**
 
-> **Version:** `1.0.0` · **License:** Proprietary EULA ([`LICENSE.md`](LICENSE.md)) + Two-Tier Commercial License ([`LICENSE_SDK_COMMERCIAL.md`](LICENSE_SDK_COMMERCIAL.md)) · **Copyright (c) 2026 NYEO Digital**
+> **Version:** `1.1.0` · **License:** Proprietary EULA ([`LICENSE.md`](LICENSE.md)) + Two-Tier Commercial License ([`LICENSE_SDK_COMMERCIAL.md`](LICENSE_SDK_COMMERCIAL.md)) · **Copyright (c) 2026 NYEO Digital**
 
 NyzNet lets platforms like **GoFile, PixelDrain, mod portals, and game launchers** cut egress bandwidth and accelerate downloads **100% bit-exact (`SHA-256` verified)** — while giving end-users **zero-GUI, automatic, crash-safe** acceleration via either a **Multi-Browser Extension (`nyznet-wasm`)** or an **invisible Fail-Open Background Agent (`nyznet-agent`)**.
 
@@ -117,5 +117,5 @@ Two transparent license tracks — **0% royalties**, **100% offline Ed25519 `NYZ
 ---
 
 ## Documentation & Legal
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`docs/RELAY_AND_PROXY_CONCEPT.md`](docs/RELAY_AND_PROXY_CONCEPT.md)
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`docs/CLIENT_VS_RELAY_RESEARCH.md`](docs/CLIENT_VS_RELAY_RESEARCH.md) · [`docs/RELAY_AND_PROXY_CONCEPT.md`](docs/RELAY_AND_PROXY_CONCEPT.md)
 - [`LICENSE.md`](LICENSE.md) · [`LICENSE_SDK_COMMERCIAL.md`](LICENSE_SDK_COMMERCIAL.md) · [`PRIVACY.md`](PRIVACY.md) · [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) · [`CHANGELOG.md`](CHANGELOG.md)

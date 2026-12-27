@@ -4,6 +4,20 @@ All notable changes to **NyzNet** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-27
+
+### Added
+- **Cached Layer-1 UDP GZIP Relay (`MODE_NYZNET_GZIP_SOLID = 9` / `nyznet-gzip`):**
+  - Added bounded in-memory transcoded cache (`transcode_cache`, max 4 entries / 64 MiB) + deduplicated background pre-warm worker in `nyznet-bench server` (`--allow-relay`).
+  - Cold unthrottled `.gz` requests under `--mode auto` ship immediately as `nyznet-raw` over Layer-1 UDP while pre-warming `NGZ1+zstd L9` in the background; subsequent downloads and bandwidth-capped links automatically serve the cached bit-exact `NGZ1+zstd L9` payload (`12,084,798 B -> 10,673,092 B`, `1.13x` / `-11.7%`, `sha256_ok=true`, self-delimiting `[flag][mz_len][rz_len][mz][rz]` framing).
+- **Bit-Exact RFC 1952 GZIP Unwrapper (`nyznet-core/src/gzip_unwrap.rs`, `NGZ1`, `CODEC_GZIP_PREDICT = 5`):**
+  - Single- and multi-member `.gz` / `.tar.gz` unwrapper preserving `FEXTRA`, `FNAME`, `FCOMMENT`, `FHCRC`, CRC32/ISIZE trailers, and trailing bytes (`catch_unwind`-guarded). Exported across C-FFI, WASM, Node, Python, Go, and C#.
+- **Pure Client-Side Acceleration Engine (`nyznet-core/src/client_accel.rs`, `nyznet-bench client-accel`):**
+  - Adaptive AIMD concurrency (floor `4` for files `>= 2 MiB` to avoid warmup lag on healthy small CDNs, scaling up to `12` and backing off on `429`/`503`), straggler-only speculative tail-chunk hedging (`>= 3` samples, `age >= max(250 ms, 2.5x median)`, max 1 hedge, detaching winning completion from losing sockets), transparent `Accept-Encoding: gzip` negotiation, multi-IP DNS telemetry, and `.nyzpart.json` resume sidecars.
+- **Zero-Disk Cut-Through Relay Endpoints (`nyznet-edge` & `nyznet-bench relay-bench`):**
+  - Token-gated (`X-NyzNet-Relay-Token`, constant-time), SSRF-guarded (`--allow-private-relay` default `false` with full DNS + IPv4/IPv6/mapped-IP + redirect validation) endpoints: `/_nyznet/relay-stream`, `/_nyznet/relay-meta`, `/_nyznet/relay-chunk`, and `/_nyznet/relay-transcode` (`ngz1-zstd`, `zip-zstd`, `zstd`, `nzp1`, `raw`).
+- **Client-Side vs. 10-Gbit/s Relay Research Report:** [`docs/CLIENT_VS_RELAY_RESEARCH.md`](docs/CLIENT_VS_RELAY_RESEARCH.md).
+
 ## [1.0.0] - 2026-12-19
 
 ### Added
@@ -43,7 +57,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - **Performance & Proofs:** Halved `lz_split_huff_encode` and `lz_compress` (`<= 64 KiB`) hash tables (`u32 -> u16`, L2-cache friendly) and lazy-allocated `cm_t1/2/4` (`-512 KiB` RAM per `SyncedPredictor`, up to `+77%` faster unpack). Added exhaustive `C(16, 4) = 1,820` four-erasure Cauchy RS FEC proof (`fec.rs`) and malformed ZIP fuzz test (`zip_unwrap.rs`).
   - **Zero-Install Web SDK & Cross-Platform Services:** Added `sdk/web/` (`nyznet-web.js`, `.d.ts`, `demo.html`, `test_web_sdk.mjs`) for extension-less browser downloads across all platforms (incl. iOS/Android), plus Linux user unit (`packaging/nyznet-agent.service`) and macOS LaunchAgent (`packaging/eu.nyeo.nyznet-agent.plist`).
 - **CLI & Release Distribution (`nyznet-bench`)**:
-  - Subcommands: `gen-files`, `gen-suite`, `probe-zip`, `probe-media`, `server`, `client`, `http-pull`, `license`.
+  - Subcommands: `gen-files`, `gen-suite`, `probe-zip`, `probe-media`, `server`, `client`, `pull`, `local-bridge`, `http-pull`, `client-accel`, `relay-bench`, `self-bench`, `pack`, `unpack`, `license`.
   - Flags: `--version` / `-V` / `version`, `--help` / `-h` / `help`.
   - Windows x64 release archive (`NyzNet-v1.0.0-windows-x64.zip`) and `SHA256SUMS.txt`.
   - Dual-repository publishing and GitHub Release automation (`scripts/sync_repos.py`).

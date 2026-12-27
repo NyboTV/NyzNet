@@ -24,6 +24,7 @@ const (
 	CodecZipPredict  uint8 = 2
 	CodecPngPredict  uint8 = 3
 	CodecCryptoBlind uint8 = 4
+	CodecGzipPredict uint8 = 5
 	CodecAuto        uint8 = 255
 )
 

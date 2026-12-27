@@ -13,6 +13,7 @@ namespace NyzNet.Sdk
         public const byte CodecZipPredict = 2;
         public const byte CodecPngPredict = 3;
         public const byte CodecCryptoBlind = 4;
+        public const byte CodecGzipPredict = 5;
         public const byte CodecAuto = 255;
 
         private const string LibName = "nyznet_sdk";

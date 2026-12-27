@@ -22,6 +22,7 @@ extern "C" {
 #define NYZNET_CODEC_ZIP_PREDICT  2u
 #define NYZNET_CODEC_PNG_PREDICT  3u
 #define NYZNET_CODEC_CRYPTO_BLIND 4u
+#define NYZNET_CODEC_GZIP_PREDICT 5u
 #define NYZNET_CODEC_AUTO         255u
 
 /* Canonical FFI Return Codes */

@@ -3,6 +3,7 @@ export const CODEC_PREDICT: 1;
 export const CODEC_ZIP_PREDICT: 2;
 export const CODEC_PNG_PREDICT: 3;
 export const CODEC_CRYPTO_BLIND: 4;
+export const CODEC_GZIP_PREDICT: 5;
 export const CODEC_AUTO: 255;
 
 export interface NyzNetPolicyConfig {

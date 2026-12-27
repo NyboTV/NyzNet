@@ -146,3 +146,22 @@ cargo build --release
 - **Native `self-bench` speedup (`lz_compress` `u16` + `96 B` early exit):** `logs_text` pack `21.6 -> 35.7 MB/s (+65%)`, unpack `145.2 -> 195.8 MB/s`; `ecb_16b_enc` pack `117.7 -> 168.5 MB/s (+43%)`, unpack `275.2 -> 443.2 MB/s (+61%)`; `csprng_ctrl` unpack **`1,494.3 MB/s`**.
 - **Pure WASM (`bench_wasm.mjs`):** `sparse_pak` unpack `19.0 -> 79.5 MB/s (4.2x)`, `fine_rep16` unpack `23.2 -> 56.1 MB/s (2.4x)`, `csprng_ctrl` unpack **`269.3 MB/s`**, `sha256_ok=true`.
 - **Zero-Install Browser Web SDK (`node sdk/web/test_web_sdk.mjs`):** `logs.json` `761.90x` (`nzp1/predict`), `xor.bin` `20.86x` (`nzp1/cryptoblind`), `stream.nzs1` `21.53x` (`nzs1`), `big4m_range` `multi-channel 4x`, `big4m_noranges` silent `1x` fallback — `sha256_ok=true` on all 5 rows (`WEB_SDK_ALL_OK`).
+
+---
+
+## 7. Track A (Client-Side) vs. Track B (Relay Server) Research (`2026-12-26`)
+
+Full methodology, negative results, and architectural conclusions: [`docs/CLIENT_VS_RELAY_RESEARCH.md`](CLIENT_VS_RELAY_RESEARCH.md).
+
+- **Fair Straggler CDN (`16 MiB` random, 3× `1.25 s` stalls on every mode):** `1x` `4.520 s (29.70 Mbit/s)`, `4x` `2.114 s (63.50 Mbit/s)`, **`track_a_hedged` `0.758 s (176.99 Mbit/s, hedged=3/3, 5.96x vs 1x, 2.79x vs 4x)`**.
+- **Origin GZIP Negotiation (`4 MiB` JSON):** `4,194,304 B -> 14,362 B` (**`292.04x`**, `-99.66%`).
+- **Live `cdn.kernel.org/linux-6.12.1.tar.gz` (`32 MiB` range, direct):** `1x` `5.161 s (52.01 Mbit/s)`, `4x` `2.769 s (96.94 Mbit/s)`, **`track_a` `2.545 s (105.48 Mbit/s, 2.03x vs 1x, 0 B waste)`**.
+- **Live `deb.debian.org/Packages.gz` (`12,084,798 B`):**
+  - Direct `1x`: `1.471 s (65.72 Mbit/s)` · Direct `4x`: `0.970 s (99.65 Mbit/s)`.
+  - **`NGZ1+zstd L9` transcode:** **`10,673,087 B` (`1.132x`, `-11.7%` tighter than Debian's `gzip -9`, `sha256_ok=true`, cached TTFB `213 ms`)**.
+  - **VM 201 Layer-1 UDP Relay (`nyznet-bench pull --mode auto`, `ratio=1.00x`):** **`0.755 s (128.08 Mbit/s eff / 154.93 Mbit/s wire, 4.12x vs relay TCP, 1.95x vs direct 1x, 1.28x vs direct 4x)`**.
+- **Live `deb.debian.org/Packages.xz` (`8,790,396 B`, incompressible):** honest `1.000x` raw passthrough (`raw-incompressible`, `sha256_ok=true`).
+- **VM 201 Layer-1 UDP + FEC (`16 MiB` random):** `tcp` (`0%` loss) `9.731 s (13.79 Mbit/s)` vs. **`nyznet-raw` (`0%` loss) `0.796 s (168.53 Mbit/s, 12.22x)`** and **`nyznet-raw` (`2.5%` loss, `316` FEC recoveries) `1.004 s (133.74 Mbit/s, 9.70x)`**.
+- **`v1.1.0` Cached Layer-1 UDP `nyznet-gzip` + Tuned Track A (`2026-12-27`):**
+  - Tuned Track A (`floor=4` for `>= 2 MiB`, `0 B` hedge waste): `Packages.gz` **`1.142 s (84.65 Mbit/s, 3.30x vs 1x, 1.23x vs 4x)`**; `linux-6.12.1.tar.gz` 32 MiB **`2.231 s (120.31 Mbit/s, 7.05x vs 1x, 1.04x vs 4x)`**; `Packages.xz` `1.201 s (58.57 Mbit/s, 1.90x vs 1x)`.
+  - VM 201 `nyznet-bench pull` (`Packages.gz`, `12,084,798 B`): cold `auto` -> `nyznet-raw` (`1.151 s`, `133.51 Mbit/s` wire, warms cache in background); warm `auto` -> **`nyznet-gzip` (`10,673,092 B`, `1.13x` / `-11.7%`, `99.30 Mbit/s` wire, `2.126 s` incl. `~1.07 s` client `preflate` rebuild, `sha256_ok=true`)**.

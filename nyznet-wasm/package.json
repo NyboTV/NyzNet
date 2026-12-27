@@ -1,6 +1,6 @@
 {
   "name": "@nyeo/nyznet-web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency WebAssembly Layer-2 codec and receiver-policy SDK for NyzNet",
   "type": "module",
   "main": "./pkg/nyznet_wasm.js",

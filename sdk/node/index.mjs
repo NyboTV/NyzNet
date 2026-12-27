@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import {
   CODEC_AUTO,
   CODEC_CRYPTO_BLIND,
+  CODEC_GZIP_PREDICT,
   CODEC_PNG_PREDICT,
   CODEC_PREDICT,
   CODEC_RAW,
@@ -14,6 +15,7 @@ import {
 export {
   CODEC_AUTO,
   CODEC_CRYPTO_BLIND,
+  CODEC_GZIP_PREDICT,
   CODEC_PNG_PREDICT,
   CODEC_PREDICT,
   CODEC_RAW,
