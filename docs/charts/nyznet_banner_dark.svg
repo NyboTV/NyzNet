@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 220" width="900" height="220">
+  <defs>
+    <linearGradient id="bgDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="55%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </linearGradient>
+    <linearGradient id="accentDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="glowDark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="gridDark" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" opacity="0.5"/>
+    </pattern>
+  </defs>
+  <rect width="900" height="220" rx="14" fill="url(#bgDark)"/>
+  <rect width="900" height="220" rx="14" fill="url(#gridDark)"/>
+  <rect x="0" y="0" width="420" height="220" rx="14" fill="url(#glowDark)"/>
+  <!-- Clean vector emblem -->
+  <g transform="translate(88, 46)">
+    <rect width="128" height="128" rx="28" fill="#0F172A" stroke="#1E3A5F" stroke-width="2"/>
+    <path d="M26 88 L52 40 L76 88 L102 40" fill="none" stroke="url(#accentDark)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M40 94 H104" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" opacity="0.45"/>
+    <circle cx="26" cy="88" r="5.5" fill="#38BDF8"/>
+    <circle cx="102" cy="40" r="5.5" fill="#60A5FA"/>
+    <path d="M90 34 L106 38 L102 54" fill="none" stroke="#93C5FD" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  </g>
+  <text x="248" y="104" fill="#F8FAFC" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="60" font-weight="800" letter-spacing="8">NYZNET</text>
+  <text x="250" y="142" fill="#CBD5E1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="16" font-weight="600">Faster Downloads &amp; Lower Bandwidth — Without Breaking the Web</text>
+  <text x="250" y="170" fill="#94A3B8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="12" font-weight="400">Bit-Exact SHA-256 · Zero-GUI Extension &amp; Agent · Drop-In Edge Proxy · Web, Node, Python, Go, C# &amp; C SDKs</text>
+</svg>

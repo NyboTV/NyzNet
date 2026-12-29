@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 220" width="900" height="220">
+  <defs>
+    <linearGradient id="bgLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+    <linearGradient id="accentLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <pattern id="gridLight" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#CBD5E1" stroke-width="0.7" opacity="0.45"/>
+    </pattern>
+  </defs>
+  <rect width="900" height="220" rx="14" fill="url(#bgLight)" stroke="#CBD5E1" stroke-width="1.2"/>
+  <rect width="900" height="220" rx="14" fill="url(#gridLight)"/>
+  <!-- Clean vector emblem -->
+  <g transform="translate(88, 46)">
+    <rect width="128" height="128" rx="28" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="2"/>
+    <path d="M26 88 L52 40 L76 88 L102 40" fill="none" stroke="url(#accentLight)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M40 94 H104" stroke="#0284C7" stroke-width="3" stroke-linecap="round" opacity="0.4"/>
+    <circle cx="26" cy="88" r="5.5" fill="#0284C7"/>
+    <circle cx="102" cy="40" r="5.5" fill="#1D4ED8"/>
+    <path d="M90 34 L106 38 L102 54" fill="none" stroke="#2563EB" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  </g>
+  <text x="248" y="104" fill="#0F172A" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="60" font-weight="800" letter-spacing="8">NYZNET</text>
+  <text x="250" y="142" fill="#334155" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="16" font-weight="600">Faster Downloads &amp; Lower Bandwidth — Without Breaking the Web</text>
+  <text x="250" y="170" fill="#64748B" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="12" font-weight="400">Bit-Exact SHA-256 · Zero-GUI Extension &amp; Agent · Drop-In Edge Proxy · Web, Node, Python, Go, C# &amp; C SDKs</text>
+</svg>

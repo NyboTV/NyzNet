@@ -1,121 +1,167 @@
-# NyzNet
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/charts/nyznet_banner_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/charts/nyznet_banner_light.svg">
+    <img alt="NyzNet — Faster Downloads & Lower Bandwidth" src="docs/charts/nyznet_banner_dark.svg" width="860">
+  </picture>
+</p>
 
-**Embeddable predictive transport & acceleration ecosystem for websites, filehosters, launchers, browsers, and end-users — in pure Rust + WebAssembly.**
+<h2 align="center">Faster downloads, less wasted bandwidth.</h2>
+<p align="center">A lightweight download accelerator and bandwidth reducer built in Rust &amp; WebAssembly — works in browsers, launchers, and file hosting sites with automatic fallback to normal HTTP.</p>
 
-> **Version:** `1.1.0` · **License:** Proprietary EULA ([`LICENSE.md`](LICENSE.md)) + Two-Tier Commercial License ([`LICENSE_SDK_COMMERCIAL.md`](LICENSE_SDK_COMMERCIAL.md)) · **Copyright (c) 2026 NYEO Digital**
+<p align="center">
+  <a href="https://github.com/NyboTV/NyzNet/releases/latest">
+    <img src="https://img.shields.io/github/v/release/NyboTV/NyzNet?style=for-the-badge&color=2563eb&label=Release" alt="Latest Release">
+  </a>
+  <a href="https://github.com/NyboTV/NyzNet/releases">
+    <img src="https://img.shields.io/github/downloads/NyboTV/NyzNet/total?style=for-the-badge&color=16a34a&label=Downloads" alt="Total Downloads">
+  </a>
+  <a href="https://discord.gg/cNv8P6ecm2">
+    <img src="https://img.shields.io/badge/Discord-Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Nyeo Discord">
+  </a>
+</p>
 
-NyzNet lets platforms like **GoFile, PixelDrain, mod portals, and game launchers** cut egress bandwidth and accelerate downloads **100% bit-exact (`SHA-256` verified)** — while giving end-users **zero-GUI, automatic, crash-safe** acceleration via either a **Multi-Browser Extension (`nyznet-wasm`)** or an **invisible Fail-Open Background Agent (`nyznet-agent`)**.
+<p align="center">
+  <img src="https://img.shields.io/badge/Platforms-Win%20%7C%20Linux%20%7C%20macOS%20%7C%20Web-1e293b?style=flat-square" alt="Multi-Platform">
+  <img src="https://img.shields.io/badge/made%20with-Rust%20%2B%20WebAssembly-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust and WebAssembly">
+  <img src="https://img.shields.io/badge/SHA--256%20%2B%20Reed--Solomon-bit--exact-15803d?style=flat-square" alt="SHA-256 and Reed-Solomon">
+  <a href="#license--pricing">
+    <img src="https://img.shields.io/badge/license-Free%20Personal%20%2F%20Commercial%20SDK-555?style=flat-square" alt="Free Personal / Commercial SDK">
+  </a>
+</p>
 
----
+<p align="center">
+  <a href="#download--install"><b>Download</b></a> ·
+  <a href="#why-nyznet">Why NyzNet</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#quick-numbers">Benchmarks</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="#license--pricing">License</a> ·
+  <a href="PRIVACY.md">Privacy</a>
+</p>
 
-## Ecosystem Components
+> [!NOTE]
+> **Windows SmartScreen note.** GitHub Release binaries are currently unsigned, so Windows may show a SmartScreen prompt on first launch. Every release ships with verified `SHA-256` checksums in `SHA256SUMS.txt`.
 
-| Component | Target / Format | Purpose |
-|---|---|---|
-| **`nyznet-core`** | Pure Rust (Native + WASM) | `NZP1` + streaming `NZS1` envelopes, `SyncedPredictor` (16 MiB ring), key-blind `CryptoBlind` (`NCB1` Modes `1..=7`), `preflate-rs` ZIP/PNG unwrapper (`catch_unwind`-hardened), Layer 1 UDP + `GF(2^8)` Cauchy RS FEC + jitter-aware `MicroScheduler`, keep-alive `http_pull`, `policy.rs`, offline `NYZLIC-1` licensing |
-| **`nyznet-ffi`** | `nyznet_sdk.dll` / `.so` / `.dylib` + `nyznet_sdk.h` | C-ABI SDK (buffer & streaming `nyznet_pack_file`/`nyznet_unpack_file`) for **browser engines**, custom hoster clients, C/C++, Go (`sdk/go/`), C# (`sdk/csharp/`), and Python (`sdk/python/`) |
-| **`nyznet-wasm`** | `nyznet_wasm.wasm` + ESM JS | Zero-dependency WebAssembly Layer-2 codec (`NZP1`, `NZS1` streaming, `CryptoBlind`) & policy module for Chrome, Edge, Brave, Firefox, and Node.js |
-| **`sdk/node/`** | Node.js ESM + TypeScript `.d.ts` | Drop-in website wrapper + Express middleware (`nyzNetMiddleware`) |
-| **`sdk/web/`** | Zero-install Browser Web SDK | Drop-in `createNyzNetWeb()` for **100% of browsers** (Chrome, Edge, Safari, Firefox, iOS, Android) with **zero extension and zero agent** — supports `NZP1`, `NZS1`, `CryptoBlind`, and optional multi-channel Range |
-| **`sdk/python/`** | Zero-dep `ctypes` wrapper | Drop-in Python wrapper + FastAPI middleware example (`python sdk/python/nyznet_sdk.py --self-test`) |
-| **`sdk/go/` & `sdk/csharp/`** | `cgo` & P/Invoke wrappers | Drop-in Go and .NET/C# bindings matching `nyznet_sdk.h` |
-| **`nyznet-edge`** | Reverse-proxy sidecar binary | Drop-in sidecar in front of Nginx/S3/object storage with shared keep-alive pool, bounded ETag/LRU cache (`--cache-mb`), full `Range`/`206` support, zero-413 streaming passthrough, `--cors-origin`, `--min-pack-bytes`, `receiver_policy`, HMAC auth, `monetized_resale` gating, and `/_nyznet/status` metrics |
-| **`nyznet-agent`** | Invisible Fail-Open background service | Zero-GUI user-space agent serving `proxy.pac` (`PROXY 127.0.0.1:19402; DIRECT`, `--bypass-hosts`), optional non-forced Multi-Chunk HTTP Range accelerator (`--multi-chunk`), `NZP1` + `NZS1` decoding, live `POST /config`, `--self-test`, and `--install-pac`/`--uninstall-pac` |
-| **`browser-extension/`** | WebExtensions MV3 (Chrome/Edge/Brave/Firefox) | Bundles `nyznet-wasm`, Offscreen Blob large-file downloads, optional non-forced Multi-Channel toggle, dynamic `declarativeNetRequest` header rules for known NyzNet origins, auto-upgrade to `nyznet-agent`, live savings popup + Reset Stats |
-| **`nyznet-bench`** | Standalone CLI & benchmark harness | Layer 1+2 transport benchmarks, `self-bench`, `http-pull --compare`, media probes, `pull`, `local-bridge`, and offline license check |
+<details>
+<summary><b>Table of contents</b></summary>
 
----
+- [Why NyzNet](#why-nyznet)
+- [How it works](#how-it-works)
+- [Quick numbers](#quick-numbers)
+- [Download & Install](#download--install)
+- [Documentation](#documentation)
+- [License & Pricing](#license--pricing)
+- [Feedback & Contact](#feedback--contact)
 
-## Verified Live Results (`sha256_ok=true`)
-
-### Ecosystem End-to-End (Local + Live CT 107 `100.68.128.114`)
-- **Python C-FFI (`nyznet_sdk.dll`):** `79,500 B -> 184 B` (`432.07x`), XOR-16B `CryptoBlind` `5.82x`, `policy_allow=allow`, `policy_block=fallback_standard`.
-- **Node.js / Browser WebAssembly (`nyznet_wasm.wasm`):** identical `79,500 B -> 184 B` (`432.07x`), XOR-16B `5.82x`, `NZS1` streaming `9.81x`.
-- **Live CT 107 `nyznet-edge` + Windows `nyznet-agent` (`sha256_ok=true`):**
-  - `/logs.json` (`300,000 B`): **`10,807 B` (`27.76x`)**, LRU cache `MISS -> HIT`, `170.2 ms`
-  - `/pack.zip` (`21,188 B`): `decoded=nzp1`, `184.3 ms`
-  - `/xor_enc.bin` (`160,000 B`): `decoded=nzp1` (`CODEC_CRYPTO_BLIND`), `226.1 ms`
-  - `/csprng.bin` (`262,144 B`): `raw` passthrough (0 overhead), `363.8 ms`
-  - `/big8m.bin` (`8 MiB`, standard non-NyzNet HTTP origin): `MultiChunk=4x` (`17.45 Mbps` via agent), **`http-pull --compare`:** `1x` `5.740 s (11.69 Mbps)` vs. **`4x` keep-alive `4.952 s (13.55 Mbps, 1.16x speedup)`**
-- **32-Client Concurrent Stress Test:** `32/32` OK in `2.292 s` (`0` errors, `13` cache hits, `8` CryptoBlind packs, zero-413 streaming passthrough on `> max_pack_bytes`, `sha256_ok=true`).
-- **Built-in `nyznet-bench self-bench` (`256 KiB`):** `logs_text` `10.54x`, `zip_deflated` `1.41x`, `png_rgb` `1.03x` (`codec=3`), `xor_16b_enc` `6.40x` (`4.7 MB/s` pack / `140.6 MB/s` unpack), `roll_add_32b` `6.53x` (`4.9 MB/s`), `ecb_16b_enc` `220.10x` (`137.6 MB/s`), `sparse_pak` `1.33x`, `csprng_ctrl` `1.00x` (`raw`), `nzs1_stream` `7.72x`.
-- **Fail-Open `nyznet-agent --self-test`:** `nzp1_ratio=178.95x`, `cryptoblind_ratio=26.90x`, `fail_open=DIRECT`.
-
-### Hard `10.0 Mbit/s` Wire Cap (VM 201 <-> Windows PC)
-
-| Dataset | Size | TCP Time | NyzNet Time | Effective Rate | Savings |
-|---|---:|---:|---:|---:|---:|
-| `01_uncompressed_text_100m.bin` | `100 MiB` | `~83.91 s` | **`5.43 s`** (`nyznet-solid`) | **`154.56 Mbit/s`** | **`15.85x`** |
-| `04_delta_binary_100m.bin` | `100 MiB` | `~83.91 s` | **`20.21 s`** (`nyznet-solid`) | **`41.51 Mbit/s`** | **`4.27x`** |
-| `05_raw_signal_100m.bin` (16-bit) | `100 MiB` | `~83.91 s` | **`27.86 s`** (`MODE_SIGNAL_RESIDUAL_LZ`) | **`30.11 Mbit/s`** | **`3.15x`** |
-| `Skylan.zip` (real 13,814-file ZIP) | `247.14 MiB` | `208.81 s` | **`157.07 s`** (`nyznet-zip`) | **`13.20 Mbit/s`** | **`1.37x` (`-26.9%`)** |
-
-### Unthrottled Real Line (~0.29% Live Packet Loss)
-- `Skylan.zip` (`247.14 MiB`): TCP Cubic `145.43 s` vs. NyzNet **`16.71 s` (`124.07 Mbit/s`, `8.7x` faster)**
-- `encrypted_random` (`128 MiB`, incompressible): TCP Cubic `129.79 s` vs. NyzNet **`9.60 s` (`111.87 Mbit/s`, `13.5x` faster)**
-
-Full methodology: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
-
----
-
-## Quickstart
-
-### 1. Build Native + WebAssembly
-```sh
-cargo test --release --workspace --exclude nyznet-wasm
-cargo build --release --workspace --exclude nyznet-wasm
-cargo build --release --target wasm32-unknown-unknown -p nyznet-wasm
-```
-
-### 2. Website / Filehoster Integration (`nyznet-edge`)
-```sh
-# Allow both official browser extension and your own signed custom client:
-./nyznet-edge --listen 0.0.0.0:8080 --upstream http://127.0.0.1:9000 \
-  --policy both --allowed-apps my-hoster-cli --hmac-secret "<secret>"
-
-# For paid speed tiers ("Pay for faster downloads"), pass a monetized_resale=true NYZLIC-1 key:
-./nyznet-edge --listen 0.0.0.0:8080 --upstream http://127.0.0.1:9000 \
-  --policy custom_client --allowed-apps my-hoster-cli --monetized --license-key "NYZLIC-1..."
-```
-
-### 3. End-User Fail-Open Agent (`nyznet-agent`)
-```sh
-./nyznet-agent --proxy-bind 127.0.0.1:19402 --pac-bind 127.0.0.1:19403 --api-bind 127.0.0.1:19401
-# Optional Windows PAC auto-registration (instant DIRECT fallback if agent stops):
-./nyznet-agent --install-pac
-./nyznet-agent --uninstall-pac
-```
-
-### 4. Multi-Browser Extension (`browser-extension/`)
-- **Chrome / Edge / Brave:** Open `chrome://extensions` -> enable *Developer mode* -> *Load unpacked* -> select `browser-extension/`.
-- **Firefox:** Open `about:debugging#/runtime/this-firefox` -> *Load Temporary Add-on* -> select `browser-extension/manifest.firefox.json`.
-
-### 5. SDK Self-Tests
-```sh
-python sdk/python/nyznet_sdk.py --self-test
-node sdk/node/test.mjs
-```
+</details>
 
 ---
 
-## Commercial Licensing & Pricing
+## Why NyzNet
 
-Two transparent license tracks — **0% royalties**, **100% offline Ed25519 `NYZLIC-1` verification**, **zero cloud DRM**:
+<p align="center"><b>Up to 15.8×</b> smaller text &amp; logs · <b>Up to 13.5×</b> faster on lossy links · <b>100%</b> bit-exact SHA-256 · <b>0</b> lock-in</p>
 
-| Tier | Base Integration *(free for end-users)* | Monetized / Resale *(paid speed tier / paywall)* | Scope |
+<table>
+<tr>
+<td width="33%" valign="top"><b>Faster on Real Connections</b><br>Avoids TCP slowdowns caused by packet loss and fetches slow web servers with smart parallel chunks and automatic retry of stalled parts.</td>
+<td width="33%" valign="top"><b>Shrinks Already-Packed Files</b><br>Bit-exactly repacks real-world <code>.zip</code>, <code>.gz</code>, <code>.png</code>, and <code>.jpg</code> files smaller than standard downloads — without changing a single byte of the result.</td>
+<td width="33%" valign="top"><b>Bit-Exact &amp; Self-Healing</b><br>Every file is verified with <code>SHA-256</code> on arrival, and direct transfers automatically repair dropped packets using Reed-Solomon recovery.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><b>Invisible for End-Users</b><br>Runs quietly via a browser extension or a zero-window background agent. If stopped or unsupported, normal downloads continue without interruption.</td>
+<td width="33%" valign="top"><b>Drop-In for Websites &amp; Launchers</b><br>Put the lightweight edge proxy in front of Nginx, S3, or file storage to cut outgoing bandwidth immediately — normal browsers keep working untouched.</td>
+<td width="33%" valign="top"><b>Works Without Installing Anything</b><br>The small Web SDK lets any website speed up supported downloads directly inside Chrome, Edge, Firefox, Safari, iOS, and Android.</td>
+</tr>
+</table>
+
+---
+
+## How it works
+
+NyzNet fits into everyday downloads in **three simple ways**:
+
+1. **For everyday users (no setup headaches)** — Install the **browser extension** (Chrome, Edge, Brave, Firefox) or the invisible **background agent**. Supported sites speed up automatically; every other site downloads normally as usual.
+2. **For websites, filehosters & game launchers** — Run the drop-in **edge proxy** in front of your files (or embed our Web, Node.js, Python, Go, C#, or C SDK). You choose whether downloads are free for everyone or part of a paid speed tier, and visitors without NyzNet automatically get regular HTTP downloads.
+3. **For direct server-to-client transfers** — When both sides run NyzNet (`nyznet-bench`), transfers use our fast packet-loss-resilient UDP transport plus smart file shrinking for maximum real-world speed.
+
+> **Honest note on physics:** Properly encrypted (`AES-256`) or already maximally compressed (`.xz`) files cannot be made smaller than `1:1` in size. On those files, NyzNet passes the bytes straight through unchanged — and still speeds up direct transfers when packet loss hurts normal TCP.
+
+---
+
+## Quick numbers
+
+Real files, real connections, **100% `SHA-256` bit-exact** verification on every row:
+
+| Scenario | File | Normal Download | With NyzNet | Result |
+|---|---|---:|---:|---:|
+| **Direct Internet (no server change)** | Linux kernel `.tar.gz` (`32 MiB`) | `15.72 s` (`17.1 Mbit/s`) | **`2.23 s` (`120.3 Mbit/s`)** | **`7.05×` faster** |
+| **Stalled / congested server** | Random file (`16 MiB`, 3 stalls) | `4.52 s` (`29.7 Mbit/s`) | **`0.76 s` (`177.0 Mbit/s`)** | **`5.96×` faster** |
+| **Real lossy line (both sides)** | Game archive `.zip` (`247 MiB`) | `145.4 s` (`14.3 Mbit/s`) | **`16.7 s` (`124.1 Mbit/s`)** | **`8.7×` faster** |
+| **Real lossy line (incompressible)** | Encrypted/random (`128 MiB`) | `129.8 s` (`8.3 Mbit/s`) | **`9.6 s` (`111.9 Mbit/s`)** | **`13.5×` faster** |
+| **Strict `10 Mbit/s` limit** | Structured logs/text (`100 MiB`) | `83.9 s` | **`5.4 s` (`154.6 Mbit/s` eff.)** | **`15.8×` smaller** |
+| **Strict `10 Mbit/s` limit** | Real `.zip` archive (`247 MiB`) | `208.8 s` | **`157.1 s` (`13.2 Mbit/s` eff.)** | **`26.9%` smaller** |
+
+Real-world `.gz` (`Packages.gz`, `12.1 MB`) shrinks to **`10.7 MB` (`-11.7%`)** bit-exact; sample `.jpg` photos shrink **`14.8–16.3%`** and `.png` images **`11.0%`** losslessly. Full methodology and honest trade-offs: **[Benchmarks](docs/BENCHMARKS.md)** · **[Client vs. Relay Research](docs/CLIENT_VS_RELAY_RESEARCH.md)**.
+
+---
+
+## Download & Install
+
+| What you need | How to get it |
+|---|---|
+| **Windows x64 Release Bundle** | **[GitHub Releases](https://github.com/NyboTV/NyzNet/releases/latest)** *(CLI, Edge Proxy, Background Agent, Browser Extension & SDKs + `SHA256SUMS.txt`)* |
+| **Browser Extension** | Chrome / Edge / Brave: load `browser-extension/` unpacked in `chrome://extensions` · Firefox: load `browser-extension/manifest.firefox.json` in `about:debugging` |
+| **Background Agent (Zero-GUI)** | Run `nyznet-agent --install-pac` (instant normal-internet fallback when stopped; `--uninstall-pac` removes it cleanly) |
+| **Websites & SDKs** | Included in the release bundle: Web SDK (`sdk/web/`), Node.js (`sdk/node/`), Python (`sdk/python/`), Go (`sdk/go/`), C# (`sdk/csharp/`), and C-ABI (`sdk/c/`) |
+
+Quick CLI examples:
+
+```bash
+# Accelerate any normal internet download (no server setup needed):
+nyznet-bench client-accel --url https://example.com/large-file.tar.gz --out file.tar.gz
+
+# Put NyzNet in front of your own web or file server:
+nyznet-edge --listen 0.0.0.0:8080 --upstream http://127.0.0.1:9000 --policy both
+```
+
+---
+
+## Documentation
+
+| Guide | What You Will Find Inside |
+|---|---|
+| **[Architecture Overview](docs/ARCHITECTURE.md)** | How the transport layer, file-aware shrinking, browser extension, background agent, and fallback logic work together. |
+| **[Benchmarks & Methodology](docs/BENCHMARKS.md)** | Every measured run across capped `10 Mbit/s` links, real lossy connections, media files, WebAssembly speed, and `2 GiB` stress tests. |
+| **[Client vs. Relay Research](docs/CLIENT_VS_RELAY_RESEARCH.md)** | Honest comparison of pure client-side acceleration vs. a dedicated relay server, including real public CDN results and limits. |
+| **[C / Native SDK Reference](nyznet-ffi/README_SDK.md)** | Header, ABI, and integration reference for launchers, browsers, and native apps. |
+| **[Changelog](CHANGELOG.md)** | Complete release history from `v1.0.0` through `v1.1.0`. |
+
+---
+
+## License & Pricing
+
+Free for personal use and small projects — **0% royalties**, **100% offline license keys** (no cloud DRM or tracking).
+
+| Tier | Free for Your Users *(Base)* | Paid Speed Tiers *(Resale)* | Scope |
 |---|---:|---:|---|
-| **Personal / Community** | **€0** | *(not permitted)* | `< €50,000` LTM, `"Powered by NyzNet"` notice |
-| **Starter** | **€290** *(€29/mo × 12)* | **€790** *(€79/mo × 12)* | `< 5` people, `< €250k` LTM, up to **3 prod servers** |
-| **Growth** | **€990** *(€99/mo × 12)* | **€2,490** *(€249/mo × 12)* | `≤ 15` people, `< €1M` LTM, up to **15 prod servers** |
+| **Personal / Community** | **€0** | *(not permitted)* | `< €50,000` annual revenue, `"Powered by NyzNet"` notice |
+| **Starter** | **€290** *(€29/mo × 12)* | **€790** *(€79/mo × 12)* | `< 5` people, `< €250k` revenue, up to **3 prod servers** |
+| **Growth** | **€990** *(€99/mo × 12)* | **€2,490** *(€249/mo × 12)* | `≤ 15` people, `< €1M` revenue, up to **15 prod servers** |
 | **Business** | **€2,900** *(€290/mo × 12)* | **€6,900** *(€690/mo × 12)* | Up to `€10M` revenue, **unlimited servers** (1 product) |
-| **Enterprise** | **from €12,000 / yr** | **from €25,000 / yr** | Unlimited products/servers, native browser embedding, SLA & NDA |
+| **Enterprise** | **from €12,000 / yr** | **from €25,000 / yr** | Unlimited products/servers, native browser embedding, SLA |
 
-- **Nyzro Bundle:** **20% off** any NyzNet tier for active Nyzro commercial license holders.
+- **Nyzro Bundle:** **20% off** any tier for active Nyzro commercial license holders.
 - **Fair Breakout-Hit Protection:** 100% fee credit on upgrades + 15% proactive self-report discount.
-- **Contact:** `info@nyeo.eu` · **Discord:** `https://discord.gg/cNv8P6ecm2` · **NYEO Digital**, Papenburg, Germany.
+
+Full terms: [LICENSE.md](LICENSE.md) · [LICENSE_SDK_COMMERCIAL.md](LICENSE_SDK_COMMERCIAL.md) · [PRIVACY.md](PRIVACY.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 
-## Documentation & Legal
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`docs/CLIENT_VS_RELAY_RESEARCH.md`](docs/CLIENT_VS_RELAY_RESEARCH.md) · [`docs/RELAY_AND_PROXY_CONCEPT.md`](docs/RELAY_AND_PROXY_CONCEPT.md)
-- [`LICENSE.md`](LICENSE.md) · [`LICENSE_SDK_COMMERCIAL.md`](LICENSE_SDK_COMMERCIAL.md) · [`PRIVACY.md`](PRIVACY.md) · [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) · [`CHANGELOG.md`](CHANGELOG.md)
+## Feedback & Contact
+
+Found a bug, have a feature idea, or want to test NyzNet on your website or launcher? Open a [GitHub Issue](https://github.com/NyboTV/NyzNet/issues), join our [Discord](https://discord.gg/cNv8P6ecm2), or email [info@nyeo.eu](mailto:info@nyeo.eu).
+
+---
+
+© 2026 Nyeo, Papenburg, Germany
