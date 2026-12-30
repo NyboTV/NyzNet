@@ -38,11 +38,26 @@
     <input id="multiChunkToggle" type="checkbox" checked aria-label="Multi-Channel Download" />
   </section>
 
+  <section class="card toggle-row">
+    <div>
+      <div class="toggle-title">Auto-Accelerate Downloads</div>
+      <div class="toggle-sub">Public links only; Steam/YouTube bypassed</div>
+    </div>
+    <input id="autoInterceptToggle" type="checkbox" aria-label="Auto-Accelerate Downloads" />
+  </section>
+
   <section class="card">
     <label for="urlInput" class="lbl">Download URL (auto-detects NyzNet sites)</label>
     <input id="urlInput" type="url" placeholder="http://host:8080/file.zip" />
     <button id="downloadBtn" type="button">Download with NyzNet</button>
     <p id="msg" class="msg"></p>
+  </section>
+
+  <section class="card">
+    <label for="relayUrlInput" class="lbl">Personal Relay (optional, auto-bypasses Steam/YouTube)</label>
+    <input id="relayUrlInput" type="url" placeholder="http://your-vps:8080" />
+    <input id="relayTokenInput" type="password" placeholder="Relay token (optional)" />
+    <button id="saveRelayBtn" type="button" class="secondary-btn">Save Relay</button>
   </section>
 
   <footer class="foot">

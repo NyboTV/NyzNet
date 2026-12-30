@@ -4,6 +4,21 @@ All notable changes to **NyzNet** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-30
+
+### Added
+- **Encrypted Layer-1 UDP (`nyznet-core/src/udp_crypto.rs`):** Stateless HMAC-SHA256 anti-amplification cookies, ephemeral X25519 key exchange, ChaCha20-Poly1305 AEAD, and 64-packet sliding anti-replay window (`--require-encrypt` default-on server enforcement, `--no-encrypt` opt-out for lab tests).
+- **Async `tokio` Edge & 64-Session UDP Demux:** Upgraded `nyznet-edge` to `tokio` async with `--max-conns`, `--max-pack-jobs`, `--rate-limit-rps` (`429`/`503` + clean FIN drain), and 5s Slowloris timeout; concurrent multi-session UDP demultiplexer sharing a single port.
+- **BBR-Style Windowed UDP Pacing (`nyznet-core/src/scheduler.rs`):** Replaced runaway `1.25×` compounding with an 8-window rolling max bandwidth estimator and drain/cruise/probe gain (`-99.99%` WAN retransmits in VM 201 A/B checks, up to `198 Mbit/s` eff. / `179 Mbit/s` encrypted).
+- **Automatic HTTP → Encrypted UDP+FEC Upgrade (`nyznet-agent` + `browser-extension`):** Recognizes `X-NyzNet-UDP`, exposes a local `POST /udp-fetch` bridge for browser downloads, and fails open silently to HTTP/HTTPS when UDP is blocked.
+- **Multi-GB Low-RAM `NZS1` Streaming (`nyznet-edge`):** Responses larger than `max_pack_bytes` stream cut-through as `NZS1` (`~4 MiB` constant RAM) for authorized NyzNet clients while normal browsers receive raw passthrough.
+- **Smart Auto-Bypass & Fast-Skip:** 14 default bypass domains (Steam, Epic, Battle.net, Xbox, Netflix, YouTube, Twitch) routed `DIRECT` with `0 ms` overhead; `< 1 ms` header Fast-Skip for `.xz`, `.7z`, `.zst`, `.mp4`, `.mkv`, `.ogg`, `.flac`, `.mp3`, `.webp`.
+- **Opt-In Browser Auto-Accelerate Toggle:** Optional `downloads.onCreated` helper for public links (off by default; skips cookies/bypassed CDNs).
+- **Protocol Spec, Dual License Profile & Fuzzing:** Frozen `docs/PROTOCOL_SPEC.md`, `X-NyzNet-Caps: v=1;f=0x3f`, `--no-default-features` zero-LGPL build profile, anti-bomb limits across all decoders, `fuzz/` targets, and `nyznet-bench fuzz-check` (`200,000` iters, `0` panics).
+
+### Changed
+- Transparently documented client-only vs. server+client capabilities and Smart Auto-Bypass limits in `README.md`.
+
 ## [1.1.0] - 2026-12-27
 
 ### Added

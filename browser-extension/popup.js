@@ -6,6 +6,10 @@ const countVal = document.getElementById("countVal");
 const urlInput = document.getElementById("urlInput");
 const downloadBtn = document.getElementById("downloadBtn");
 const multiChunkToggle = document.getElementById("multiChunkToggle");
+const autoInterceptToggle = document.getElementById("autoInterceptToggle");
+const relayUrlInput = document.getElementById("relayUrlInput");
+const relayTokenInput = document.getElementById("relayTokenInput");
+const saveRelayBtn = document.getElementById("saveRelayBtn");
 const resetStatsBtn = document.getElementById("resetStatsBtn");
 const msgEl = document.getElementById("msg");
 
@@ -32,6 +36,34 @@ async function refresh() {
   if (multiChunkToggle) {
     multiChunkToggle.checked = s.multiChunkEnabled !== false;
   }
+  if (autoInterceptToggle) {
+    autoInterceptToggle.checked = Boolean(s.autoInterceptEnabled);
+  }
+  if (relayUrlInput && document.activeElement !== relayUrlInput) {
+    relayUrlInput.value = s.relayUrl || "";
+  }
+  if (relayTokenInput && document.activeElement !== relayTokenInput) {
+    relayTokenInput.value = s.relayToken || "";
+  }
+}
+
+if (saveRelayBtn) {
+  saveRelayBtn.addEventListener("click", async () => {
+    const relayUrl = (relayUrlInput?.value || "").trim();
+    const relayToken = (relayTokenInput?.value || "").trim();
+    if (relayUrl && !(relayUrl.startsWith("http://") || relayUrl.startsWith("https://"))) {
+      msgEl.textContent = "Relay URL must start with http:// or https://";
+      return;
+    }
+    await ext.runtime.sendMessage({
+      type: "nyznet:set-relay",
+      relayUrl,
+      relayToken,
+    });
+    msgEl.textContent = relayUrl
+      ? "Personal relay saved (Steam/YouTube auto-bypassed)."
+      : "Personal relay cleared (direct mode).";
+  });
 }
 
 if (multiChunkToggle) {
@@ -41,10 +73,26 @@ if (multiChunkToggle) {
       type: "nyznet:set-config",
       multiChunkEnabled: enabled,
       multiChunkConns: 4,
+      autoInterceptEnabled: Boolean(autoInterceptToggle?.checked),
     });
     msgEl.textContent = enabled
       ? "Multi-channel enabled (auto, optional)."
       : "Multi-channel disabled (single stream).";
+  });
+}
+
+if (autoInterceptToggle) {
+  autoInterceptToggle.addEventListener("change", async () => {
+    const autoOn = autoInterceptToggle.checked;
+    await ext.runtime.sendMessage({
+      type: "nyznet:set-config",
+      multiChunkEnabled: Boolean(multiChunkToggle?.checked),
+      multiChunkConns: 4,
+      autoInterceptEnabled: autoOn,
+    });
+    msgEl.textContent = autoOn
+      ? "Auto-accelerate ON (public links only)."
+      : "Auto-accelerate OFF (right-click mode).";
   });
 }
 

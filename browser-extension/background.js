@@ -6,7 +6,34 @@ const OFFSCREEN_PATH = "offscreen.html";
 const MULTI_CHUNK_MIN_BYTES = 2 * 1024 * 1024;
 const MULTI_CHUNK_SIZE = 1024 * 1024;
 const DATA_URL_MAX_BYTES = 2 * 1024 * 1024;
+const DEFAULT_BYPASS_HOSTS = [
+  "steamcontent.com",
+  "steampowered.com",
+  "steamcommunity.com",
+  "epicgames.com",
+  "blizzard.com",
+  "battle.net",
+  "xboxlive.com",
+  "nflxvideo.net",
+  "netflix.com",
+  "googlevideo.com",
+  "youtube.com",
+  "ttvnw.net",
+  "twitch.tv",
+  "play.googleapis.com",
+];
 const ext = globalThis.browser ?? globalThis.chrome;
+const nyznetOwnedDownloads = new Set();
+
+function isBypassedUrl(rawUrl) {
+  try {
+    const h = new URL(rawUrl).hostname.toLowerCase();
+    if (!h || h === "localhost" || h === "127.0.0.1") return true;
+    return DEFAULT_BYPASS_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
 
 let wasmClientPromise = null;
 let offscreenPromise = null;
@@ -53,6 +80,8 @@ function bytesToDataUrl(bytes, mime = "application/octet-stream") {
 }
 
 async function saveBytesToDownload(bytes, filename, mime = "application/octet-stream") {
+  nyznetOwnedDownloads.add(filename);
+  setTimeout(() => nyznetOwnedDownloads.delete(filename), 30_000);
   // Firefox supports Blob ObjectURLs directly in background scripts.
   if (typeof URL?.createObjectURL === "function") {
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
@@ -258,13 +287,84 @@ async function downloadWithNyzNet(url, filenameHint) {
   const cfg = await ext.storage.local.get({
     multiChunkEnabled: true,
     multiChunkConns: 4,
+    relayUrl: "",
+    relayToken: "",
   });
+  const bypassed = isBypassedUrl(url);
   const reqHeaders = {
-    "X-NyzNet-Client": agent ? "nyznet-agent/1.0" : "nyznet-ext/1.0",
+    "X-NyzNet-Client": agent ? "nyznet-agent/1.2" : "nyznet-ext/1.2",
   };
 
-  // Optional non-forced multi-channel download for large standard HTTP files.
-  if (cfg.multiChunkEnabled) {
+  // Automatic HTTP/HTTPS -> encrypted UDP+FEC upgrade via local nyznet-agent bridge.
+  if (!bypassed && agent?.ok && agent.udp_helper_available) {
+    try {
+      const headProbe = await fetch(url, {
+        method: "HEAD",
+        credentials: "omit",
+        signal: AbortSignal.timeout(2000),
+      });
+      const udpAddr = (headProbe.headers.get("X-NyzNet-UDP") || "").trim();
+      if (udpAddr && !filename.includes("/") && !filename.includes("\\") && !filename.includes("..")) {
+        const uResp = await fetch(`${AGENT_API}/udp-fetch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ udp_addr: udpAddr, file: filename }),
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (uResp.ok) {
+          const uBytes = new Uint8Array(await uResp.arrayBuffer());
+          const mode = "udp+fec (encrypted)";
+          await recordSavings(uBytes.length, uBytes.length, mode);
+          await saveBytesToDownload(uBytes, filename, "application/octet-stream");
+          return {
+            ok: true,
+            mode,
+            origBytes: uBytes.length,
+            wireBytes: uBytes.length,
+            ratio: 1,
+            filename,
+          };
+        }
+      }
+    } catch {
+      // Fail-open: UDP upgrade unavailable -> continue cleanly via HTTPS/WASM/Multi-Chunk.
+    }
+  }
+
+  // Optional personal €5-VM relay (skipped automatically for Steam/Netflix/YouTube/etc. & fails open).
+  const relayBase = (cfg.relayUrl || "").trim().replace(/\/+$/, "");
+  if (!bypassed && relayBase && (relayBase.startsWith("http://") || relayBase.startsWith("https://"))) {
+    try {
+      const rHeaders = { ...reqHeaders };
+      if (cfg.relayToken) rHeaders["X-NyzNet-Relay-Token"] = cfg.relayToken;
+      const rUrl = `${relayBase}/_nyznet/relay-stream?url=${encodeURIComponent(url)}`;
+      const rResp = await fetch(rUrl, { headers: rHeaders, signal: AbortSignal.timeout(15_000) });
+      if (rResp.ok) {
+        const enc = (rResp.headers.get("X-NyzNet-Encoded") || "").toLowerCase();
+        const rawBuf = new Uint8Array(await rResp.arrayBuffer());
+        if (enc === "nzs1" || enc === "nzp1") {
+          const wasm = await getWasmClient();
+          const decoded = enc === "nzs1" ? wasm.unpackStream(rawBuf) : wasm.unpackBuffer(rawBuf);
+          const mode = `relay+${enc}`;
+          await recordSavings(decoded.length, rawBuf.length, mode);
+          await saveBytesToDownload(decoded, filename, "application/octet-stream");
+          return {
+            ok: true,
+            mode,
+            origBytes: decoded.length,
+            wireBytes: rawBuf.length,
+            ratio: decoded.length / Math.max(1, rawBuf.length),
+            filename,
+          };
+        }
+      }
+    } catch {
+      // Fail-open: personal relay unreachable -> continue directly.
+    }
+  }
+
+  // Optional non-forced multi-channel download for large standard HTTP files (never on bypassed gaming CDNs).
+  if (!bypassed && cfg.multiChunkEnabled) {
     const mc = await tryMultiChunkFetch(
       url,
       reqHeaders,
@@ -293,11 +393,11 @@ async function downloadWithNyzNet(url, filenameHint) {
   const encoded = (resp.headers.get("X-NyzNet-Encoded") || "").toLowerCase();
   const rawBuf = new Uint8Array(await resp.arrayBuffer());
 
-  if (encoded === "nzp1") {
+  if (encoded === "nzp1" || encoded === "nzs1") {
     await registerNyzNetOriginRule(url);
     const wasm = await getWasmClient();
-    const decoded = wasm.unpackBuffer(rawBuf);
-    const mode = agent ? "agent+wasm" : "wasm";
+    const decoded = encoded === "nzs1" ? wasm.unpackStream(rawBuf) : wasm.unpackBuffer(rawBuf);
+    const mode = agent ? `agent+wasm (${encoded})` : `wasm (${encoded})`;
     await recordSavings(decoded.length, rawBuf.length, mode);
     await saveBytesToDownload(decoded, filename, "application/octet-stream");
     return {
@@ -333,6 +433,48 @@ ext.runtime.onInstalled.addListener(async () => {
   });
 });
 
+// Opt-in automatic download helper for public http(s) downloads (off by default).
+if (ext.downloads?.onCreated) {
+  ext.downloads.onCreated.addListener(async (item) => {
+    const rawUrl = item?.url || "";
+    if (!(rawUrl.startsWith("http://") || rawUrl.startsWith("https://"))) return;
+    if (isBypassedUrl(rawUrl)) return;
+    const fname = deriveFilename(item.filename || rawUrl);
+    if (nyznetOwnedDownloads.has(fname) || nyznetOwnedDownloads.has(rawUrl)) return;
+    const cfg = await ext.storage.local.get({ autoInterceptEnabled: false });
+    if (!cfg.autoInterceptEnabled) return;
+
+    let eligible = false;
+    try {
+      const head = await fetch(rawUrl, {
+        method: "HEAD",
+        credentials: "omit",
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!head.ok) return;
+      const hasNyz = Boolean(
+        head.headers.get("X-NyzNet-UDP") || head.headers.get("X-NyzNet-Encoded")
+      );
+      const acceptRanges = (head.headers.get("Accept-Ranges") || "").toLowerCase();
+      const totalLen = Number(head.headers.get("Content-Length") || 0);
+      eligible = hasNyz || (acceptRanges.includes("bytes") && totalLen >= MULTI_CHUNK_MIN_BYTES);
+    } catch {
+      return;
+    }
+    if (!eligible) return;
+
+    try {
+      nyznetOwnedDownloads.add(rawUrl);
+      await ext.downloads.cancel(item.id);
+      await downloadWithNyzNet(rawUrl, fname);
+    } catch {
+      await ext.downloads.download({ url: rawUrl });
+    } finally {
+      setTimeout(() => nyznetOwnedDownloads.delete(rawUrl), 30_000);
+    }
+  });
+}
+
 ext.contextMenus.onClicked.addListener(async (info) => {
   if (info.menuItemId !== MENU_ID || !info.linkUrl) return;
   try {
@@ -367,12 +509,21 @@ ext.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     } else if (message?.type === "nyznet:set-config") {
       const enabled = Boolean(message.multiChunkEnabled);
       const conns = Math.max(1, Math.min(8, Number(message.multiChunkConns) || 4));
-      await ext.storage.local.set({
+      const update = {
         multiChunkEnabled: enabled,
         multiChunkConns: conns,
-      });
+      };
+      if (typeof message.autoInterceptEnabled === "boolean") {
+        update.autoInterceptEnabled = message.autoInterceptEnabled;
+      }
+      await ext.storage.local.set(update);
       await syncAgentConfig(enabled, conns);
-      sendResponse({ ok: true, multiChunkEnabled: enabled, multiChunkConns: conns });
+      sendResponse({ ok: true, ...update });
+    } else if (message?.type === "nyznet:set-relay") {
+      const relayUrl = String(message.relayUrl || "").trim().replace(/\/+$/, "");
+      const relayToken = String(message.relayToken || "").trim();
+      await ext.storage.local.set({ relayUrl, relayToken });
+      sendResponse({ ok: true, relayUrl });
     } else if (message?.type === "nyznet:reset-stats") {
       await ext.storage.local.set({
         totalOrigBytes: 0,
@@ -394,6 +545,9 @@ ext.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         lastRatio: 1,
         multiChunkEnabled: true,
         multiChunkConns: 4,
+        autoInterceptEnabled: false,
+        relayUrl: "",
+        relayToken: "",
       });
       sendResponse({ agent, stats });
     }

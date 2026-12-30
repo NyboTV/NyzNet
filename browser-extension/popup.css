@@ -92,7 +92,8 @@ body {
   margin-bottom: 5px;
 }
 
-input[type="url"] {
+input[type="url"],
+input[type="password"] {
   width: 100%;
   background: var(--bg);
   color: var(--text);
@@ -102,6 +103,11 @@ input[type="url"] {
   font-size: 12px;
   outline: none;
   margin-bottom: 8px;
+}
+
+.secondary-btn {
+  background: #334155;
+  color: var(--text);
 }
 
 button {
@@ -146,7 +152,8 @@ button {
   color: var(--muted);
 }
 
-#multiChunkToggle {
+#multiChunkToggle,
+#autoInterceptToggle {
   width: 18px;
   height: 18px;
   accent-color: var(--accent);

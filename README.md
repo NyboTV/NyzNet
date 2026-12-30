@@ -48,6 +48,7 @@
 
 - [Why NyzNet](#why-nyznet)
 - [How it works](#how-it-works)
+- [Where the limits are (Smart Auto-Bypass)](#where-the-limits-are-smart-auto-bypass)
 - [Quick numbers](#quick-numbers)
 - [Download & Install](#download--install)
 - [Documentation](#documentation)
@@ -89,6 +90,25 @@ NyzNet fits into everyday downloads in **three simple ways**:
 
 ---
 
+## Where the limits are (Smart Auto-Bypass)
+
+NyzNet beats normal CDNs and VPNs wherever data can be repacked smarter or rescued from packet loss — and **steps out of the way automatically** everywhere else:
+
+| Category | What NyzNet Does | Why |
+|---|---|---|
+| **Already-compressed `.gz`, `.zip`, `.png`, `.jpg`** | **Shrinks bit-exact (`-11%` to `-30%`)** | Standard CDNs and VPNs forward these unchanged; NyzNet losslessly unwraps and repacks them with stronger models. |
+| **Text, JSON, logs, APIs, source code** | **Shrinks up to `>15×`** | Massive bandwidth savings when both server and client speak NyzNet. |
+| **Lossy / slow-TCP connections** | **Encrypted UDP + FEC** | Avoids TCP's 50% speed collapse on dropped packets (`4×`–`13.5×` faster in real tests). |
+| **Steam, Epic, Battle.net, Xbox** | **Smart Auto-Bypass (`DIRECT`, 0 ms)** | Store depots are AES-encrypted with client-only keys — no software can shrink them. Auto-Bypass keeps gaming at 100% direct speed. |
+| **Netflix, YouTube, Twitch** | **Smart Auto-Bypass (`DIRECT`, 0 ms)** | Streaming CDNs already sit close to your ISP with pre-encoded media; skipping extra hops avoids added latency. |
+| **`.xz`, `.7z`, `.zst`, `.mp4`, `.mkv`, `.webp`** | **Fast-Skip (`< 1 ms` passthrough)** | Detected from file headers immediately so zero CPU is wasted trying to re-pack them. |
+
+**Client-only vs. Server + Client:**
+- **Client-only (normal websites without NyzNet):** Accelerates slow, single-connection-throttled, or stalled downloads via adaptive parallel chunks (`Accept-Ranges: bytes`), stalled-part retries, and resume (for browser extension or CLI downloads). It **cannot** shrink files, **cannot** use UDP+FEC, **does not hook** into unrelated desktop apps or launchers, and adds **0%** on CDNs that already saturate your connection or servers that block range requests (falls back cleanly to normal `1×` HTTP).
+- **Both sides (End-Server / Website / Launcher + Client):** Unlocks the full NyzNet stack — bit-exact shrinking of `.gz`, `.zip`, `.png`, `.jpg`, and text/JSON/logs/code, plus encrypted UDP+FEC against packet loss.
+
+---
+
 ## Quick numbers
 
 Real files, real connections, **100% `SHA-256` bit-exact** verification on every row:
@@ -102,7 +122,7 @@ Real files, real connections, **100% `SHA-256` bit-exact** verification on every
 | **Strict `10 Mbit/s` limit** | Structured logs/text (`100 MiB`) | `83.9 s` | **`5.4 s` (`154.6 Mbit/s` eff.)** | **`15.8×` smaller** |
 | **Strict `10 Mbit/s` limit** | Real `.zip` archive (`247 MiB`) | `208.8 s` | **`157.1 s` (`13.2 Mbit/s` eff.)** | **`26.9%` smaller** |
 
-Real-world `.gz` (`Packages.gz`, `12.1 MB`) shrinks to **`10.7 MB` (`-11.7%`)** bit-exact; sample `.jpg` photos shrink **`14.8–16.3%`** and `.png` images **`11.0%`** losslessly. Full methodology and honest trade-offs: **[Benchmarks](docs/BENCHMARKS.md)** · **[Client vs. Relay Research](docs/CLIENT_VS_RELAY_RESEARCH.md)**.
+Real-world `.gz` (`Packages.gz`, `12.1 MB`) shrinks to **`10.7 MB` (`-11.7%`)** bit-exact; sample `.jpg` photos shrink **`14.8–16.3%`** and `.png` images **`11.0%`** losslessly. Full methodology and honest trade-offs: **[Benchmarks](docs/BENCHMARKS.md)**.
 
 ---
 
@@ -133,9 +153,8 @@ nyznet-edge --listen 0.0.0.0:8080 --upstream http://127.0.0.1:9000 --policy both
 |---|---|
 | **[Architecture Overview](docs/ARCHITECTURE.md)** | How the transport layer, file-aware shrinking, browser extension, background agent, and fallback logic work together. |
 | **[Benchmarks & Methodology](docs/BENCHMARKS.md)** | Every measured run across capped `10 Mbit/s` links, real lossy connections, media files, WebAssembly speed, and `2 GiB` stress tests. |
-| **[Client vs. Relay Research](docs/CLIENT_VS_RELAY_RESEARCH.md)** | Honest comparison of pure client-side acceleration vs. a dedicated relay server, including real public CDN results and limits. |
 | **[C / Native SDK Reference](nyznet-ffi/README_SDK.md)** | Header, ABI, and integration reference for launchers, browsers, and native apps. |
-| **[Changelog](CHANGELOG.md)** | Complete release history from `v1.0.0` through `v1.1.0`. |
+| **[Changelog](CHANGELOG.md)** | Complete release history from `v1.0.0` through `v1.2.0`. |
 
 ---
 
